@@ -19,14 +19,14 @@ profile "baseline" {
   }
 }
 
-# --- web tier: traefik edge router (role=web) ---
-profile "web" {
+# --- proxy tier: traefik edge router (role=proxy) ---
+profile "proxy" {
   priority = 10
-  document = "profiles/web.hcl"
+  document = "profiles/proxy.hcl"
   requirement {
     fact     = "role"
     operator = "equals"
-    value    = "web"
+    value    = "proxy"
   }
 }
 

@@ -1,6 +1,6 @@
 # Managed by konfig. Served verbatim from the file store
 # (konfig://traefik/traefik.yml). Host-specific routing lives in the dynamic
-# provider directory below (see profiles/web.hcl).
+# provider directory below (see profiles/proxy.hcl).
 
 global:
   checkNewVersion: false

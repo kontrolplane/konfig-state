@@ -23,7 +23,7 @@ as `role` and `env`. The profiles below target agents by those facts.
 | Profile | Applies to | Contents |
 |---------|-----------|----------|
 | `baseline` | every host | base packages, time sync, motd, a `deploy` sudo user, sysctl hardening, timezone. Includes the `ssh-hardening` and `node-exporter` modules. |
-| `web` | `role=web` | traefik edge router installed from the release binary, static config from the file store, a per-host dashboard router, restart on change |
+| `proxy` | `role=proxy` | traefik edge router installed from the release binary, static config from the file store, a per-host dashboard router, restart on change |
 | `database` | `role=db` | postgresql, shared-memory tuning, a nightly `pg_dumpall` backup cron |
 
 Values carry environment data exposed to documents as `value.<key>`. The
@@ -42,7 +42,7 @@ restarts traefik.
 konfig.hcl              # manifest: profile, value, and module blocks (authoritative)
 profiles/
   baseline.hcl          # document for the baseline profile
-  web.hcl
+  proxy.hcl
   database.hcl
 modules/
   ssh-hardening.hcl     # parameterised, included by baseline
