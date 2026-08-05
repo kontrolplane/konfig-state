@@ -1,24 +1,80 @@
-# nginx reverse proxy. The static site config ships from the file store
-# (files/nginx/konfig.conf), served verbatim and cached on the agent by hash.
+# Traefik edge router. Installed from the official release binary (static, so
+# distro-agnostic) and run as a systemd service. The static config ships from
+# the file store; a host-specific dashboard router is templated inline.
+# ${value.traefik_version} / ${arch} pick the release.
 
-package "nginx" { ensure = "present" }
+group "traefik" { ensure = "present" }
 
-# our site config, by reference — content lives in the repo under files/
-file "nginx-site" {
-  path    = "/etc/nginx/conf.d/konfig.conf"
-  source  = "konfig://nginx/konfig.conf"
+user "traefik" {
+  ensure  = "present"
+  shell   = "/usr/sbin/nologin"
+  home    = "/var/lib/traefik"
+  require = ["group.traefik"]
+}
+
+archive "traefik" {
+  source  = "https://github.com/traefik/traefik/releases/download/v${value.traefik_version}/traefik_v${value.traefik_version}_linux_${arch}.tar.gz"
+  path    = "/opt/traefik/${value.traefik_version}"
+  creates = "/opt/traefik/${value.traefik_version}/traefik"
+}
+
+# static config (entrypoints, providers, dashboard) — served verbatim from the
+# file store, content-addressed and cached on the agent by hash
+file "traefik-config" {
+  path    = "/etc/traefik/traefik.yml"
+  source  = "konfig://traefik/traefik.yml"
   mode    = "0644"
-  require = ["package.nginx"]
+  owner   = "traefik"
+  group   = "traefik"
+  require = ["user.traefik"]
 }
 
-# drop the stock default site so ours is authoritative
-file "nginx-default" {
-  path   = "/etc/nginx/sites-enabled/default"
-  ensure = "absent"
+# dynamic config: a per-host dashboard router (templated with facts + values)
+file "traefik-dynamic" {
+  path    = "/etc/traefik/dynamic/dashboard.yml"
+  mode    = "0644"
+  owner   = "traefik"
+  group   = "traefik"
+  require = ["user.traefik"]
+  content = <<-EOT
+    http:
+      routers:
+        dashboard:
+          rule: "Host(`${hostname}.${value.org}.internal`)"
+          service: api@internal
+          entryPoints:
+            - web
+  EOT
 }
 
-service "nginx" {
+file "traefik-service" {
+  path    = "/etc/systemd/system/traefik.service"
+  mode    = "0644"
+  require = ["archive.traefik", "user.traefik"]
+  content = <<-EOT
+    [Unit]
+    Description=Traefik edge router
+    After=network.target
+
+    [Service]
+    User=traefik
+    Group=traefik
+    ExecStart=/opt/traefik/${value.traefik_version}/traefik --configFile=/etc/traefik/traefik.yml
+    Restart=on-failure
+    AmbientCapabilities=CAP_NET_BIND_SERVICE
+
+    [Install]
+    WantedBy=multi-user.target
+  EOT
+}
+
+cmd "reload-systemd-traefik" {
+  run       = "systemctl daemon-reload"
+  onchanges = ["file.traefik-service"]
+}
+
+service "traefik" {
   ensure  = "running"
-  require = ["package.nginx"]
-  watch   = ["file.nginx-site"] # reload nginx when the config changes
+  require = ["file.traefik-service", "file.traefik-config"]
+  watch   = ["file.traefik-config", "file.traefik-dynamic", "file.traefik-service"]
 }

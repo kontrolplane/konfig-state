@@ -22,7 +22,7 @@ Agents enrol into the org with its agent token and report facts (`role`, `env`,
 | Profile | Applies to | What it does |
 |---------|-----------|--------------|
 | `baseline` | every host | base packages, time sync, motd, a `deploy` sudo user, sysctl hardening, timezone; includes the `ssh-hardening` and `node-exporter` modules |
-| `web` | `role=web` | nginx + site config from the file store, reload on change |
+| `web` | `role=web` | traefik edge router (installed from the release binary), static config from the file store + a per-host dashboard router, restart on change |
 | `database` | `role=db` | postgresql, shared-memory tuning, a nightly `pg_dumpall` backup cron |
 
 **Values** carry environment data exposed to documents as `value.<key>`:
@@ -31,8 +31,9 @@ Agents enrol into the org with its agent token and report facts (`role`, `env`,
 per host.
 
 **Requisites** wire ordering and change propagation: `require` orders resources
-(the nginx service waits on the package), and `watch` restarts a service when
-its config changes (edit `files/nginx/konfig.conf` → nginx reloads).
+(the traefik service waits on its binary and config), and `watch` restarts a
+service when its config changes (edit `files/traefik/traefik.yml` → traefik
+restarts).
 
 ## Layout
 
@@ -46,7 +47,7 @@ modules/
   ssh-hardening.hcl     # parameterised, included by baseline
   node-exporter.hcl
 files/
-  nginx/konfig.conf     # file-store content, referenced by source = "konfig://nginx/konfig.conf"
+  traefik/traefik.yml   # file-store content, referenced by source = "konfig://traefik/traefik.yml"
 ```
 
 `konfig.hcl` is the manifest; each `document = "..."` points at the resource

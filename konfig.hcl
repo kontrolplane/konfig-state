@@ -19,7 +19,7 @@ profile "baseline" {
   }
 }
 
-# --- web tier: nginx reverse proxy (role=web) ---
+# --- web tier: traefik edge router (role=web) ---
 profile "web" {
   priority = 10
   document = "profiles/web.hcl"
@@ -48,11 +48,12 @@ profile "database" {
 value "fleet" {
   priority = 0
   data = {
-    org         = "acme"
-    env         = "development"
-    timezone    = "UTC"
-    admin_email = "ops@acme.example"
-    log_level   = "info"
+    org             = "acme"
+    env             = "development"
+    timezone        = "UTC"
+    admin_email     = "ops@acme.example"
+    log_level       = "info"
+    traefik_version = "3.3.1"
   }
 }
 
