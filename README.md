@@ -20,6 +20,32 @@ konfig git-source
 Agents enrol into the organisation with its agent token and report facts such
 as `role` and `environment`. The profiles below target agents by those facts.
 
+## Enrolment facts
+
+The baseline profile applies to every host and needs no fact. The tier profiles
+select on a `role` fact, and the environment values select on an `environment`
+fact. Set both on each host at enrolment.
+
+| Host tier | Facts |
+|-----------|-------|
+| proxy | `role=proxy` and `environment=production` |
+| database | `role=database` and `environment=production` |
+
+Provide them to the installer through `KONFIG_AGENT_FACTS`:
+
+```sh
+KONFIG_AGENT_FACTS='role=proxy,environment=production'
+```
+
+Or write them to `/etc/konfig/facts`, one fact per line:
+
+```
+role=proxy
+environment=production
+```
+
+Use `environment=staging` on staging hosts to pull the staging values instead.
+
 ## Fleet model
 
 | Profile | Applies to | Contents |
