@@ -16,7 +16,8 @@ file "sshd-hardening" {
   EOT
 }
 
+# Reload sshd when the drop-in changes.
 service "ssh" {
   ensure = "running"
-  watch  = ["file.sshd-hardening"] # reload sshd when the drop-in changes
+  watch  = ["file.sshd-hardening"]
 }

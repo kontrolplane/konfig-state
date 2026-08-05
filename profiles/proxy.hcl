@@ -1,7 +1,7 @@
 # Traefik edge router. Installed from the official release binary (static, so
-# distro-agnostic) and run as a systemd service. The static config ships from
-# the file store; a host-specific dashboard router is templated inline.
-# ${value.traefik_version} / ${arch} pick the release.
+# distribution-agnostic) and run as a systemd service. The static configuration
+# ships from the file store; a host-specific dashboard router is templated in
+# this file. ${value.traefik_version} and ${arch} pick the release.
 
 group "traefik" { ensure = "present" }
 
@@ -18,9 +18,9 @@ archive "traefik" {
   creates = "/opt/traefik/${value.traefik_version}/traefik"
 }
 
-# static config (entrypoints, providers, dashboard), served verbatim from the
-# file store, content-addressed and cached on the agent by hash
-file "traefik-config" {
+# Static configuration (entrypoints, providers, dashboard), served verbatim from
+# the file store, content-addressed and cached on the agent by hash.
+file "traefik-configuration" {
   path    = "/etc/traefik/traefik.yml"
   source  = "konfig://traefik/traefik.yml"
   mode    = "0644"
@@ -29,7 +29,8 @@ file "traefik-config" {
   require = ["user.traefik"]
 }
 
-# dynamic config: a per-host dashboard router (templated with facts + values)
+# Dynamic configuration: a per-host dashboard router, templated with facts and
+# values.
 file "traefik-dynamic" {
   path    = "/etc/traefik/dynamic/dashboard.yml"
   mode    = "0644"
@@ -40,7 +41,7 @@ file "traefik-dynamic" {
     http:
       routers:
         dashboard:
-          rule: "Host(`${hostname}.${value.org}.internal`)"
+          rule: "Host(`${hostname}.${value.organisation}.internal`)"
           service: api@internal
           entryPoints:
             - web
@@ -75,6 +76,6 @@ cmd "reload-systemd-traefik" {
 
 service "traefik" {
   ensure  = "running"
-  require = ["file.traefik-service", "file.traefik-config"]
-  watch   = ["file.traefik-config", "file.traefik-dynamic", "file.traefik-service"]
+  require = ["file.traefik-service", "file.traefik-configuration"]
+  watch   = ["file.traefik-configuration", "file.traefik-dynamic", "file.traefik-service"]
 }

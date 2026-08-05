@@ -2,59 +2,65 @@
 
 Desired state for the acme fleet, managed as code. Edit a file, open a pull
 request, merge. The konfig controlplane reconciles every agent to match this
-repository on each sync, and anything removed from `konfig.hcl` is removed from
-the fleet.
+repository on each synchronisation, and anything removed from `konfig.hcl` is
+removed from the fleet.
 
 ## Deploy
 
-Point an organisation at this repository once:
+Point an organisation at this repository, trigger a synchronisation (or wait for
+the two-minute poll loop), then check the status (last commit hash, last
+synchronisation, and any parse error):
 
 ```sh
 konfig git-source set https://github.com/acme/konfig-state.git main
-konfig git-source sync        # or wait for the 2-minute poll loop
-konfig git-source             # last sha, last sync, any parse error
+konfig git-source sync
+konfig git-source
 ```
 
 Agents enrol into the organisation with its agent token and report facts such
-as `role` and `env`. The profiles below target agents by those facts.
+as `role` and `environment`. The profiles below target agents by those facts.
 
 ## Fleet model
 
 | Profile | Applies to | Contents |
 |---------|-----------|----------|
-| `baseline` | every host | base packages, time sync, motd, a `deploy` sudo user, sysctl hardening, timezone. Includes the `ssh-hardening` and `node-exporter` modules. |
-| `proxy` | `role=proxy` | traefik edge router installed from the release binary, static config from the file store, a per-host dashboard router, restart on change |
-| `database` | `role=db` | postgresql, shared-memory tuning, a nightly `pg_dumpall` backup cron |
+| `baseline` | every host | base packages, time synchronisation, login banner, a `deploy` sudo user, sysctl hardening, timezone. Includes the `ssh-hardening` and `node-exporter` modules. |
+| `proxy` | `role=proxy` | traefik edge router installed from the release binary, static configuration from the file store, a per-host dashboard router, restart on change |
+| `database` | `role=database` | postgresql, shared-memory tuning, a nightly postgres dump backup |
 
 Values carry environment data exposed to documents as `value.<key>`. The
-`fleet` value sets defaults such as `org`, `timezone`, and `env=development`.
-The `production` and `staging` values override them by the `env` fact, so
-`${value.env}` in the motd resolves per host.
+`fleet` value sets defaults such as `organisation`, `timezone`, and
+`environment=development`. The `production` and `staging` values override them
+by the `environment` fact, so `${value.environment}` in the login banner
+resolves per host.
 
 Requisites order work and propagate change. `require` sequences resources, so
-the traefik service waits on its binary and config. `watch` restarts a service
-when a file it depends on changes, so editing `files/traefik/traefik.yml`
-restarts traefik.
+the traefik service waits on its binary and configuration. `watch` restarts a
+service when a file it depends on changes, so editing
+`files/traefik/traefik.yml` restarts traefik.
 
 ## Layout
 
+The manifest is `konfig.hcl`. The `profiles/` and `modules/` directories hold
+the documents it references, and `files/` holds file-store content referenced by
+`source = "konfig://..."`.
+
 ```
-konfig.hcl              # manifest: profile, value, and module blocks (authoritative)
+konfig.hcl
 profiles/
-  baseline.hcl          # document for the baseline profile
+  baseline.hcl
   proxy.hcl
   database.hcl
 modules/
-  ssh-hardening.hcl     # parameterised, included by baseline
+  ssh-hardening.hcl
   node-exporter.hcl
 files/
-  traefik/traefik.yml   # file-store content, referenced by source = "konfig://traefik/traefik.yml"
+  traefik/traefik.yml
 ```
 
-`konfig.hcl` is the manifest. Each `document = "..."` points at the resource
-file holding the actual `file`, `package`, and `service` blocks. Keeping each
-document in its own `.hcl` leaves it syntax highlighted and rendered per agent
-at converge time.
+Each `document = "..."` in the manifest points at the resource file holding the
+actual `file`, `package`, and `service` blocks. Keeping each document in its own
+`.hcl` leaves it syntax highlighted and rendered per agent at converge time.
 
 ## Before you deploy
 

@@ -1,7 +1,7 @@
 # Prometheus node_exporter, installed from the official release tarball (a
-# static binary, so it works on any distro) and run as a systemd service.
-# The including profile passes version -> params.version. ${arch} is the agent's
-# reported architecture (amd64 / arm64), matching the release naming.
+# static binary, so it works on any distribution) and run as a systemd service.
+# The including profile passes version as params.version. ${arch} is the agent's
+# reported architecture (amd64 or arm64), matching the release naming.
 
 archive "node-exporter" {
   source  = "https://github.com/prometheus/node_exporter/releases/download/v${params.version}/node_exporter-${params.version}.linux-${arch}.tar.gz"

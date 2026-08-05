@@ -1,12 +1,13 @@
 # konfig-state: desired state for the acme fleet.
 #
-# Config as code: edit here, open a PR, merge. The controlplane reconciles every
-# agent to match this repo on each sync. Anything removed here is removed there.
+# Configuration as code: edit here, open a pull request, merge. The controlplane
+# reconciles every agent to match this repository on each sync. Anything removed
+# here is removed there.
 #
-# Assumes a Debian/Ubuntu fleet (apt and systemd). See README.md for the fleet
-# model and how to adapt to other distributions.
+# Assumes a Debian or Ubuntu fleet (apt and systemd). See README.md for the
+# fleet model and how to adapt to other distributions.
 
-# --- baseline: applied to every host (empty selector matches all) ---
+# Baseline: applied to every host (an empty selector matches all).
 profile "baseline" {
   priority = 0
   document = "profiles/baseline.hcl"
@@ -19,7 +20,7 @@ profile "baseline" {
   }
 }
 
-# --- proxy tier: traefik edge router (role=proxy) ---
+# Proxy tier: traefik edge router (role=proxy).
 profile "proxy" {
   priority = 10
   document = "profiles/proxy.hcl"
@@ -30,62 +31,63 @@ profile "proxy" {
   }
 }
 
-# --- database tier: postgresql (role=db) ---
+# Database tier: postgresql (role=database).
 profile "database" {
   priority = 10
   document = "profiles/database.hcl"
   requirement {
     fact     = "role"
     operator = "equals"
-    value    = "db"
+    value    = "database"
   }
 }
 
-# --- shared data, exposed to documents as value.<key> ---
+# Shared data, exposed to documents as value.<key>.
 
-# fleet-wide defaults (match every host). env defaults to development so
-# value.env always resolves; the env-scoped values below override it.
+# Fleet-wide defaults (match every host). environment defaults to development so
+# value.environment always resolves; the environment-scoped values below
+# override it.
 value "fleet" {
   priority = 0
   data = {
-    org             = "acme"
-    env             = "development"
-    timezone        = "UTC"
-    admin_email     = "ops@acme.example"
-    log_level       = "info"
-    traefik_version = "3.3.1"
+    organisation        = "acme"
+    environment         = "development"
+    timezone            = "UTC"
+    administrator_email = "ops@acme.example"
+    log_level           = "info"
+    traefik_version     = "3.3.1"
   }
 }
 
-# production overrides, targeted by the env fact
+# Production overrides, targeted by the environment fact.
 value "production" {
   priority = 10
   data = {
-    env       = "production"
-    log_level = "warn"
+    environment = "production"
+    log_level   = "warn"
   }
   requirement {
-    fact     = "env"
+    fact     = "environment"
     operator = "equals"
-    value    = "prod"
+    value    = "production"
   }
 }
 
-# staging overrides
+# Staging overrides.
 value "staging" {
   priority = 10
   data = {
-    env       = "staging"
-    log_level = "debug"
+    environment = "staging"
+    log_level   = "debug"
   }
   requirement {
-    fact     = "env"
+    fact     = "environment"
     operator = "equals"
     value    = "staging"
   }
 }
 
-# --- reusable modules, included by profiles above ---
+# Reusable modules, included by the profiles above.
 module "ssh-hardening" {
   document = "modules/ssh-hardening.hcl"
   parameter "permit_root" {

@@ -1,24 +1,26 @@
 # Applied to every host. Agent facts (${hostname}) and value.<key> interpolate.
 
-# --- base packages every box should have ---
+# Base packages every host needs.
 package "curl" { ensure = "present" }
 package "vim" { ensure = "present" }
 package "htop" { ensure = "present" }
-package "chrony" { ensure = "present" } # time sync
+
+# Time synchronisation.
+package "chrony" { ensure = "present" }
 
 service "chrony" {
   ensure  = "running"
   require = ["package.chrony"]
 }
 
-# --- login banner naming the host and its environment ---
-file "motd" {
+# Login banner naming the host and its environment.
+file "login-banner" {
   path    = "/etc/motd"
   mode    = "0644"
-  content = "${value.org} fleet, host ${hostname}, environment ${value.env}.\nManaged by konfig. Make changes in the config repo, not by hand.\n"
+  content = "${value.organisation} fleet, host ${hostname}, environment ${value.environment}.\nManaged by konfig. Make changes in the configuration repository, not by hand.\n"
 }
 
-# --- a non-root operator account with SSH access ---
+# A non-root operator account with SSH access.
 group "deploy" {
   ensure = "present"
   gid    = "2000"
@@ -35,7 +37,7 @@ user "deploy" {
   authorized_keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyReplaceMe deploy@acme"]
 }
 
-# passwordless sudo for the deploy group
+# Passwordless sudo for the deploy group.
 file "deploy-sudoers" {
   path    = "/etc/sudoers.d/deploy"
   mode    = "0440"
@@ -43,13 +45,13 @@ file "deploy-sudoers" {
   require = ["group.deploy"]
 }
 
-# --- kernel / network hardening (runtime sysctls) ---
+# Kernel and network hardening (runtime sysctls).
 sysctl "net.ipv4.conf.all.rp_filter" { value = "1" }
 sysctl "net.ipv4.tcp_syncookies" { value = "1" }
 sysctl "vm.swappiness" { value = "10" }
 sysctl "kernel.unprivileged_bpf_disabled" { value = "1" }
 
-# --- keep the timezone consistent across the fleet ---
+# Keep the timezone consistent across the fleet.
 cmd "set-timezone" {
   run    = "timedatectl set-timezone ${value.timezone}"
   unless = "test \"$(timedatectl show -p Timezone --value)\" = \"${value.timezone}\""
