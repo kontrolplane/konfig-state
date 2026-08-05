@@ -15,7 +15,7 @@ service "chrony" {
 file "motd" {
   path    = "/etc/motd"
   mode    = "0644"
-  content = "${value.org} · ${hostname} · ${value.env}\nmanaged by konfig — changes belong in the config repo.\n"
+  content = "${value.org} fleet, host ${hostname}, environment ${value.env}.\nManaged by konfig. Make changes in the config repo, not by hand.\n"
 }
 
 # --- a non-root operator account with SSH access ---

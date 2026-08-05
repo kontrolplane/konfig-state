@@ -1,10 +1,10 @@
-# konfig-state — desired state for the acme fleet.
+# konfig-state: desired state for the acme fleet.
 #
 # Config as code: edit here, open a PR, merge. The controlplane reconciles every
-# agent to match this repo on each sync — anything removed here is removed there.
+# agent to match this repo on each sync. Anything removed here is removed there.
 #
-# Assumes a Debian/Ubuntu fleet (apt + systemd), the common real-world case.
-# See README.md for the fleet model and how to adapt to other distros.
+# Assumes a Debian/Ubuntu fleet (apt and systemd). See README.md for the fleet
+# model and how to adapt to other distributions.
 
 # --- baseline: applied to every host (empty selector matches all) ---
 profile "baseline" {

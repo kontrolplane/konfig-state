@@ -18,7 +18,7 @@ archive "traefik" {
   creates = "/opt/traefik/${value.traefik_version}/traefik"
 }
 
-# static config (entrypoints, providers, dashboard) — served verbatim from the
+# static config (entrypoints, providers, dashboard), served verbatim from the
 # file store, content-addressed and cached on the agent by hash
 file "traefik-config" {
   path    = "/etc/traefik/traefik.yml"
