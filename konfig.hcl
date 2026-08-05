@@ -20,7 +20,7 @@ profile "baseline" {
   }
 }
 
-# Edge tier: caddy reverse proxy and TLS terminator (role=edge).
+# Edge tier: traefik reverse proxy and TLS terminator (role=edge).
 profile "edge" {
   priority = 10
   document = "profiles/edge.hcl"

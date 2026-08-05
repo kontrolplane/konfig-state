@@ -28,7 +28,7 @@ file "node-exporter-service" {
   EOT
 }
 
-cmd "reload-systemd" {
+cmd "reload-systemd-node-exporter" {
   run       = "systemctl daemon-reload"
   onchanges = ["file.node-exporter-service"]
 }
