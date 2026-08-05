@@ -1,19 +1,37 @@
 # Managed by konfig. Served verbatim from the file store
 # (konfig://traefik/traefik.yml). Host-specific routing lives in the dynamic
-# provider directory below (see profiles/proxy.hcl).
+# provider directory (see profiles/proxy.hcl).
 
 global:
   checkNewVersion: false
   sendAnonymousUsage: false
 
+# Plain HTTP redirects to HTTPS. Traefik still answers the ACME HTTP-01
+# challenge on the web entrypoint before applying the redirect.
 entryPoints:
   web:
     address: ":80"
+    http:
+      redirections:
+        entryPoint:
+          to: websecure
+          scheme: https
   websecure:
     address: ":443"
 
 api:
   dashboard: true
+
+# Let's Encrypt certificates for public routes. Replace the email and point real
+# services at this resolver; internal names that Let's Encrypt cannot issue for
+# fall back to traefik's default self-signed certificate.
+certificatesResolvers:
+  letsencrypt:
+    acme:
+      email: ops@acme.example
+      storage: /var/lib/traefik/acme.json
+      httpChallenge:
+        entryPoint: web
 
 providers:
   file:

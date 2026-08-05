@@ -5,6 +5,10 @@ package "curl" { ensure = "present" }
 package "vim" { ensure = "present" }
 package "htop" { ensure = "present" }
 
+# Trusted certificate authority bundle, required for HTTPS: package downloads,
+# the archive fetches in other profiles, and traefik's certificate requests.
+package "ca-certificates" { ensure = "present" }
+
 # Time synchronisation.
 package "chrony" { ensure = "present" }
 

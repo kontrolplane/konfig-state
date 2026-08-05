@@ -1,7 +1,8 @@
 # Traefik edge router. Installed from the official release binary (static, so
-# distribution-agnostic) and run as a systemd service. The static configuration
-# ships from the file store; a host-specific dashboard router is templated in
-# this file. ${value.traefik_version} and ${arch} pick the release.
+# distribution-agnostic) and run as a systemd service. It redirects HTTP to
+# HTTPS and requests Let's Encrypt certificates for public routes. The static
+# configuration ships from the file store; a host-specific dashboard router is
+# templated in this file. ${value.traefik_version} and ${arch} pick the release.
 
 group "traefik" { ensure = "present" }
 
@@ -10,6 +11,17 @@ user "traefik" {
   shell   = "/usr/sbin/nologin"
   home    = "/var/lib/traefik"
   require = ["group.traefik"]
+}
+
+# State directory where traefik stores issued certificates. Owned by the traefik
+# user so it can create acme.json with private permissions itself.
+file "traefik-state" {
+  path    = "/var/lib/traefik"
+  ensure  = "directory"
+  mode    = "0700"
+  owner   = "traefik"
+  group   = "traefik"
+  require = ["user.traefik"]
 }
 
 archive "traefik" {
@@ -30,7 +42,8 @@ file "traefik-configuration" {
 }
 
 # Dynamic configuration: a per-host dashboard router, templated with facts and
-# values.
+# values. Served over HTTPS on the internal hostname; Let's Encrypt cannot issue
+# for .internal names, so it uses traefik's default self-signed certificate.
 file "traefik-dynamic" {
   path    = "/etc/traefik/dynamic/dashboard.yml"
   mode    = "0644"
@@ -44,7 +57,8 @@ file "traefik-dynamic" {
           rule: "Host(`${hostname}.${value.organisation}.internal`)"
           service: api@internal
           entryPoints:
-            - web
+            - websecure
+          tls: {}
   EOT
 }
 
@@ -76,6 +90,6 @@ cmd "reload-systemd-traefik" {
 
 service "traefik" {
   ensure  = "running"
-  require = ["file.traefik-service", "file.traefik-configuration"]
+  require = ["file.traefik-service", "file.traefik-configuration", "file.traefik-state"]
   watch   = ["file.traefik-configuration", "file.traefik-dynamic", "file.traefik-service"]
 }

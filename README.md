@@ -51,7 +51,7 @@ Use `environment=staging` on staging hosts to pull the staging values instead.
 | Profile | Applies to | Contents |
 |---------|-----------|----------|
 | `baseline` | every host | base packages, time synchronisation, login banner, a `deploy` sudo user, sysctl hardening, timezone. Includes the `ssh-hardening` and `node-exporter` modules. |
-| `proxy` | `role=proxy` | traefik edge router installed from the release binary, static configuration from the file store, a per-host dashboard router, restart on change |
+| `proxy` | `role=proxy` | traefik edge router installed from the release binary. Redirects HTTP to HTTPS and requests Let's Encrypt certificates. Static configuration from the file store, a per-host dashboard router, restart on change. |
 | `database` | `role=database` | postgresql, shared-memory tuning, a nightly postgres dump backup |
 
 Values carry environment data exposed to documents as `value.<key>`. The
@@ -92,7 +92,9 @@ actual `file`, `package`, and `service` blocks. Keeping each document in its own
 
 Replace the placeholder SSH key in `profiles/baseline.hcl` (`authorized_keys`)
 with your team's real public keys. Review the sudoers drop-in in the same file,
-which grants the `deploy` group passwordless sudo.
+which grants the `deploy` group passwordless sudo. Set the Let's Encrypt contact
+email in `files/traefik/traefik.yml` before pointing public routes at the
+resolver.
 
 ## Adapting to other distributions
 
