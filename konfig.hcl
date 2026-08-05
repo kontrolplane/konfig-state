@@ -12,7 +12,7 @@ profile "baseline" {
   priority = 0
   document = "profiles/baseline.hcl"
 
-  include "baseline" {
+  include "hardening" {
     args = { permit_root = "no" }
   }
 
@@ -131,9 +131,9 @@ value "staging" {
 
 # Reusable modules, included by the profiles above.
 
-# Baseline host hardening (currently the sshd drop-in).
-module "baseline" {
-  document = "modules/baseline.hcl"
+# Host hardening (currently the sshd drop-in).
+module "hardening" {
+  document = "modules/hardening.hcl"
   parameter "permit_root" {
     default = "no"
   }
