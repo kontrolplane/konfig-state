@@ -47,11 +47,14 @@ Use `environment=staging` on staging hosts to pull the staging values instead.
 
 | Profile | Applies to | Contents |
 |---------|-----------|----------|
-| `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time synchronisation, a `deploy` sudo user, sysctl hardening, timezone, a login banner. Includes the `ssh-hardening` and `node-exporter` modules. |
+| `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time synchronisation, a `deploy` sudo user, sysctl hardening, timezone, a login banner. Includes the `baseline` and `observability` modules. |
 | `edge` | `role=edge` | traefik reverse proxy from the release binary, HTTP to HTTPS redirect with Let's Encrypt certificates, proxies to the application tier, restart on change, a service beacon |
 | `application` | `role=application` | the acme-web release binary, a templated configuration, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, shared-memory tuning, a nightly dump backup |
 | `cache` | `role=cache` | redis with a tuned configuration, reload on change |
+
+Each tier profile also includes the `firewall` module, which opens SSH plus
+that tier's ports with nftables.
 
 Values carry environment data exposed to documents as `value.<key>`. The `fleet`
 value sets defaults (organisation, timezone, service hostnames, pinned
@@ -78,8 +81,9 @@ profiles/
   database.hcl
   cache.hcl
 modules/
-  ssh-hardening.hcl
-  node-exporter.hcl
+  baseline.hcl
+  observability.hcl
+  firewall.hcl
 files/
   traefik/traefik.yml
   redis/redis.conf

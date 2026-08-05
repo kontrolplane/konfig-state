@@ -12,10 +12,11 @@ profile "baseline" {
   priority = 0
   document = "profiles/baseline.hcl"
 
-  include "ssh-hardening" {
+  include "baseline" {
     args = { permit_root = "no" }
   }
-  include "node-exporter" {
+
+  include "observability" {
     args = { version = "1.8.2" }
   }
 }
@@ -29,6 +30,10 @@ profile "edge" {
     operator = "equals"
     value    = "edge"
   }
+
+  include "firewall" {
+    args = { ports = "22, 80, 443" }
+  }
 }
 
 # Application tier (role=application).
@@ -39,6 +44,10 @@ profile "application" {
     fact     = "role"
     operator = "equals"
     value    = "application"
+  }
+
+  include "firewall" {
+    args = { ports = "22, 8080" }
   }
 }
 
@@ -51,6 +60,10 @@ profile "database" {
     operator = "equals"
     value    = "database"
   }
+
+  include "firewall" {
+    args = { ports = "22, 5432" }
+  }
 }
 
 # Cache tier: redis (role=cache).
@@ -61,6 +74,10 @@ profile "cache" {
     fact     = "role"
     operator = "equals"
     value    = "cache"
+  }
+
+  include "firewall" {
+    args = { ports = "22, 6379" }
   }
 }
 
@@ -113,16 +130,27 @@ value "staging" {
 }
 
 # Reusable modules, included by the profiles above.
-module "ssh-hardening" {
-  document = "modules/ssh-hardening.hcl"
+
+# Baseline host hardening (currently the sshd drop-in).
+module "baseline" {
+  document = "modules/baseline.hcl"
   parameter "permit_root" {
     default = "no"
   }
 }
 
-module "node-exporter" {
-  document = "modules/node-exporter.hcl"
+# Metrics: the node_exporter, scraped by your monitoring stack.
+module "observability" {
+  document = "modules/observability.hcl"
   parameter "version" {
     default = "1.8.2"
+  }
+}
+
+# Host firewall (nftables). Ports are a comma-separated TCP list, per tier.
+module "firewall" {
+  document = "modules/firewall.hcl"
+  parameter "ports" {
+    default = "22"
   }
 }

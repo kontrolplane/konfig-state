@@ -12,6 +12,7 @@ service "postgresql" {
 # Runtime shared-memory tuning.
 # 16 GiB.
 sysctl "kernel.shmmax" { value = "17179869184" }
+
 sysctl "kernel.shmall" { value = "4194304" }
 
 # Nightly logical backup, retained for a week.

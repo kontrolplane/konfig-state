@@ -2,7 +2,9 @@
 
 # Base packages every host needs.
 package "curl" { ensure = "present" }
+
 package "vim" { ensure = "present" }
+
 package "htop" { ensure = "present" }
 
 # Trusted certificate authority bundle, required for HTTPS: package downloads and
@@ -54,8 +56,11 @@ file "deploy-sudoers" {
 
 # Kernel and network hardening (runtime sysctls).
 sysctl "net.ipv4.conf.all.rp_filter" { value = "1" }
+
 sysctl "net.ipv4.tcp_syncookies" { value = "1" }
+
 sysctl "vm.swappiness" { value = "10" }
+
 sysctl "kernel.unprivileged_bpf_disabled" { value = "1" }
 
 # Keep the timezone consistent across the fleet.
