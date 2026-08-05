@@ -1,8 +1,8 @@
-# Traefik edge router. Installed from the official release binary (static, so
-# distribution-agnostic) and run as a systemd service. It redirects HTTP to
-# HTTPS and requests Let's Encrypt certificates for public routes. The static
-# configuration ships from the file store; a host-specific dashboard router is
-# templated in this file. ${value.traefik_version} and ${arch} pick the release.
+# Traefik edge router and TLS terminator. Installed from the official release
+# binary (static) and run as a systemd service. It redirects HTTP to HTTPS and
+# requests Let's Encrypt certificates for public routes. The static
+# configuration ships from the file store; the routers are templated in this
+# file. ${value.traefik_version} and ${arch} pick the release.
 
 group "traefik" { ensure = "present" }
 
@@ -30,8 +30,8 @@ archive "traefik" {
   creates = "/opt/traefik/${value.traefik_version}/traefik"
 }
 
-# Static configuration (entrypoints, providers, dashboard), served verbatim from
-# the file store, content-addressed and cached on the agent by hash.
+# Static configuration (entrypoints, certificate resolver, dashboard), served
+# verbatim from the file store.
 file "traefik-configuration" {
   path    = "/etc/traefik/traefik.yml"
   source  = "konfig://traefik/traefik.yml"
@@ -41,11 +41,12 @@ file "traefik-configuration" {
   require = ["user.traefik"]
 }
 
-# Dynamic configuration: a per-host dashboard router, templated with facts and
-# values. Served over HTTPS on the internal hostname; Let's Encrypt cannot issue
-# for .internal names, so it uses traefik's default self-signed certificate.
+# Dynamic configuration, templated with facts and values: a public route to the
+# application tier (a real Let's Encrypt certificate) and the traefik dashboard
+# on the internal hostname (a self-signed certificate, since Let's Encrypt
+# cannot issue for .internal names).
 file "traefik-dynamic" {
-  path    = "/etc/traefik/dynamic/dashboard.yml"
+  path    = "/etc/traefik/dynamic/routers.yml"
   mode    = "0644"
   owner   = "traefik"
   group   = "traefik"
@@ -53,12 +54,24 @@ file "traefik-dynamic" {
   content = <<-EOT
     http:
       routers:
+        application:
+          rule: "Host(`application.${value.organisation}.example`)"
+          service: application
+          entryPoints:
+            - websecure
+          tls:
+            certResolver: letsencrypt
         dashboard:
           rule: "Host(`${hostname}.${value.organisation}.internal`)"
           service: api@internal
           entryPoints:
             - websecure
           tls: {}
+      services:
+        application:
+          loadBalancer:
+            servers:
+              - url: "http://${value.application_host}:8080"
   EOT
 }
 
@@ -92,4 +105,10 @@ service "traefik" {
   ensure  = "running"
   require = ["file.traefik-service", "file.traefik-configuration", "file.traefik-state"]
   watch   = ["file.traefik-configuration", "file.traefik-dynamic", "file.traefik-service"]
+}
+
+# Report when traefik stops so the self-heal reactor can re-converge the host.
+beacon "traefik-down" {
+  type    = "service"
+  service = "traefik"
 }

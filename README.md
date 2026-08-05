@@ -5,6 +5,10 @@ request, merge. The konfig controlplane reconciles every agent to match this
 repository on each synchronisation, and anything removed from `konfig.hcl` is
 removed from the fleet.
 
+This is a reference example for a small production platform: an edge proxy in
+front of an application tier, backed by a database and a cache, over a hardened
+baseline. It targets a Debian or Ubuntu fleet using apt and systemd.
+
 ## Deploy
 
 Point an organisation at this repository, trigger a synchronisation (or wait for
@@ -17,31 +21,24 @@ konfig git-source sync
 konfig git-source
 ```
 
-Agents enrol into the organisation with its agent token and report facts such
-as `role` and `environment`. The profiles below target agents by those facts.
-
 ## Enrolment facts
 
-The baseline profile applies to every host and needs no fact. The tier profiles
-select on a `role` fact, and the environment values select on an `environment`
-fact. Set both on each host at enrolment.
+Every host reports a `role` fact selecting its tier and an `environment` fact
+(`production` or `staging`) selecting the environment values. The baseline
+applies to every host and needs no fact.
 
 | Host tier | Facts |
 |-----------|-------|
-| proxy | `role=proxy` and `environment=production` |
+| edge | `role=edge` and `environment=production` |
+| application | `role=application` and `environment=production` |
 | database | `role=database` and `environment=production` |
+| cache | `role=cache` and `environment=production` |
 
-Provide them to the installer through `KONFIG_AGENT_FACTS`:
+Provide them to the installer through `KONFIG_AGENT_FACTS`, or write them to
+`/etc/konfig/facts`, one fact per line:
 
 ```sh
-KONFIG_AGENT_FACTS='role=proxy,environment=production'
-```
-
-Or write them to `/etc/konfig/facts`, one fact per line:
-
-```
-role=proxy
-environment=production
+KONFIG_AGENT_FACTS='role=application,environment=production'
 ```
 
 Use `environment=staging` on staging hosts to pull the staging values instead.
@@ -50,58 +47,76 @@ Use `environment=staging` on staging hosts to pull the staging values instead.
 
 | Profile | Applies to | Contents |
 |---------|-----------|----------|
-| `baseline` | every host | base packages, time synchronisation, login banner, a `deploy` sudo user, sysctl hardening, timezone. Includes the `ssh-hardening` and `node-exporter` modules. |
-| `proxy` | `role=proxy` | traefik edge router installed from the release binary. Redirects HTTP to HTTPS and requests Let's Encrypt certificates. Static configuration from the file store, a per-host dashboard router, restart on change. |
-| `database` | `role=database` | postgresql, shared-memory tuning, a nightly postgres dump backup |
+| `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time synchronisation, a `deploy` sudo user, sysctl hardening, timezone, a login banner. Includes the `ssh-hardening` and `node-exporter` modules. |
+| `edge` | `role=edge` | traefik reverse proxy from the release binary, HTTP to HTTPS redirect with Let's Encrypt certificates, proxies to the application tier, restart on change, a service beacon |
+| `application` | `role=application` | the acme-web release binary, a templated configuration, a systemd service, restart on change, a service beacon |
+| `database` | `role=database` | postgresql, shared-memory tuning, a nightly dump backup |
+| `cache` | `role=cache` | redis with a tuned configuration, reload on change |
 
-Values carry environment data exposed to documents as `value.<key>`. The
-`fleet` value sets defaults such as `organisation`, `timezone`, and
-`environment=development`. The `production` and `staging` values override them
-by the `environment` fact, so `${value.environment}` in the login banner
-resolves per host.
+Values carry environment data exposed to documents as `value.<key>`. The `fleet`
+value sets defaults (organisation, timezone, service hostnames, pinned
+versions), and the `production` and `staging` values override tuning such as
+`log_level` by the `environment` fact.
 
-Requisites order work and propagate change. `require` sequences resources, so
-the traefik service waits on its binary and configuration. `watch` restarts a
-service when a file it depends on changes, so editing
-`files/traefik/traefik.yml` restarts traefik.
+Requisites order work and propagate change. `require` sequences resources, so a
+service waits on its binary and configuration. `watch` restarts a service when a
+file it depends on changes.
 
 ## Layout
 
 The manifest is `konfig.hcl`. The `profiles/` and `modules/` directories hold
-the documents it references, and `files/` holds file-store content referenced by
-`source = "konfig://..."`.
+the documents it references, `files/` holds file-store content referenced by
+`source = "konfig://..."`, and `reference/` documents the runtime objects that
+are applied through the API or CLI rather than synchronised from git.
 
 ```
 konfig.hcl
 profiles/
   baseline.hcl
-  proxy.hcl
+  edge.hcl
+  application.hcl
   database.hcl
+  cache.hcl
 modules/
   ssh-hardening.hcl
   node-exporter.hcl
 files/
   traefik/traefik.yml
+  redis/redis.conf
+reference/
+  reactors.md
+  schedules.md
 ```
 
-Each `document = "..."` in the manifest points at the resource file holding the
-actual `file`, `package`, and `service` blocks. Keeping each document in its own
-`.hcl` leaves it syntax highlighted and rendered per agent at converge time.
+## Reactors and schedules
+
+Reactors (self-healing when a service stops) and schedules (a nightly converge)
+are runtime objects konfig does not synchronise from git yet. They are
+documented under [reference/](reference/README.md) with the commands to apply
+them.
+
+## Secrets
+
+konfig does not manage secrets yet, so nothing secret lives in this repository.
+The application reads its database password and similar from
+`/etc/acme-web/secrets.env`, an environment file you place on the application
+hosts out of band; its systemd unit loads it if present.
 
 ## Before you deploy
 
 Replace the placeholder SSH key in `profiles/baseline.hcl` (`authorized_keys`)
-with your team's real public keys. Review the sudoers drop-in in the same file,
-which grants the `deploy` group passwordless sudo. Set the Let's Encrypt contact
-email in `files/traefik/traefik.yml` before pointing public routes at the
-resolver.
+with your team's real public keys, and review the sudoers drop-in in the same
+file, which grants the `deploy` group passwordless sudo. Set the Let's Encrypt
+contact email in `files/traefik/traefik.yml` and the public route in
+`profiles/edge.hcl`, and point the `archive` source in
+`profiles/application.hcl` at your real release artifact.
 
 ## Adapting to other distributions
 
-This targets a Debian or Ubuntu fleet (apt and systemd), using apt and systemd
-names such as `postgresql`, `ssh`, and `chrony`. Traefik and node_exporter
-install from release binaries, so those two are distribution independent. For a
-mixed fleet, split the tier profiles and select by the `package_manager` or
-`init` facts (for example `package_manager = apt`), or keep one profile per
-operating system family. Agents report `package_manager` and `init`
-automatically.
+This targets Debian or Ubuntu (apt and systemd), using names such as
+`postgresql`, `redis-server`, `ssh`, and `chrony`. Traefik, node_exporter, and
+the application install from release binaries, so those are distribution
+independent. For a mixed fleet, split the tier profiles and select by the
+`package_manager` or `init` facts (for example `package_manager = apt`), or keep
+one profile per operating system family. Agents report `package_manager` and
+`init` automatically.

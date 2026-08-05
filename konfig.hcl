@@ -1,8 +1,8 @@
 # konfig-state: desired state for the acme fleet.
 #
 # Configuration as code: edit here, open a pull request, merge. The controlplane
-# reconciles every agent to match this repository on each sync. Anything removed
-# here is removed there.
+# reconciles every agent to match this repository on each synchronisation.
+# Anything removed here is removed there.
 #
 # Assumes a Debian or Ubuntu fleet (apt and systemd). See README.md for the
 # fleet model and how to adapt to other distributions.
@@ -20,14 +20,25 @@ profile "baseline" {
   }
 }
 
-# Proxy tier: traefik edge router (role=proxy).
-profile "proxy" {
+# Edge tier: caddy reverse proxy and TLS terminator (role=edge).
+profile "edge" {
   priority = 10
-  document = "profiles/proxy.hcl"
+  document = "profiles/edge.hcl"
   requirement {
     fact     = "role"
     operator = "equals"
-    value    = "proxy"
+    value    = "edge"
+  }
+}
+
+# Application tier (role=application).
+profile "application" {
+  priority = 10
+  document = "profiles/application.hcl"
+  requirement {
+    fact     = "role"
+    operator = "equals"
+    value    = "application"
   }
 }
 
@@ -42,11 +53,21 @@ profile "database" {
   }
 }
 
+# Cache tier: redis (role=cache).
+profile "cache" {
+  priority = 10
+  document = "profiles/cache.hcl"
+  requirement {
+    fact     = "role"
+    operator = "equals"
+    value    = "cache"
+  }
+}
+
 # Shared data, exposed to documents as value.<key>.
 
 # Fleet-wide defaults (match every host). environment defaults to development so
-# value.environment always resolves; the environment-scoped values below
-# override it.
+# value.environment always resolves; the environment-scoped values override it.
 value "fleet" {
   priority = 0
   data = {
@@ -55,7 +76,11 @@ value "fleet" {
     timezone            = "UTC"
     administrator_email = "ops@acme.example"
     log_level           = "info"
+    database_host       = "database.acme.internal"
+    cache_host          = "cache.acme.internal"
+    application_host    = "application.acme.internal"
     traefik_version     = "3.3.1"
+    application_version = "1.0.0"
   }
 }
 

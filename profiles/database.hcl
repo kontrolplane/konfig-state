@@ -1,5 +1,6 @@
 # postgresql. Package and service names are apt and systemd style; on other
-# distributions adjust (see README).
+# distributions adjust (see README). Network access (listen_addresses, pg_hba)
+# lives in version-specific paths and is left to the operator.
 
 package "postgresql" { ensure = "present" }
 
@@ -8,7 +9,7 @@ service "postgresql" {
   require = ["package.postgresql"]
 }
 
-# Runtime shared-memory tuning (persist via /etc/sysctl.d in a later phase).
+# Runtime shared-memory tuning.
 # 16 GiB.
 sysctl "kernel.shmmax" { value = "17179869184" }
 sysctl "kernel.shmall" { value = "4194304" }
