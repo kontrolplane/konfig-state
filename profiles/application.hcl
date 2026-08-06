@@ -71,7 +71,7 @@ cmd "reload-systemd-acme-web" {
 
 service "acme-web" {
   ensure  = "running"
-  require = ["file.acme-web-service"]
+  require = ["cmd.reload-systemd-acme-web"]
   watch   = ["file.acme-web-configuration", "file.acme-web-service"]
 }
 

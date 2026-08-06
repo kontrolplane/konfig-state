@@ -47,7 +47,7 @@ Use `environment=staging` on staging hosts to pull the staging values instead.
 
 | Profile | Applies to | Contents |
 |---------|-----------|----------|
-| `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time synchronisation, a `deploy` sudo user, sysctl hardening, timezone, a login banner. Includes the `hardening` and `observability` modules. |
+| `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time synchronisation, a `deploy` sudo user, sysctl hardening, timezone, a login banner. Includes the `hardening`, `observability`, and `fail2ban` modules. |
 | `edge` | `role=edge` | traefik reverse proxy from the release binary, HTTP to HTTPS redirect with Let's Encrypt certificates, proxies to the application tier, restart on change, a service beacon |
 | `application` | `role=application` | the acme-web release binary, a templated configuration, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, shared-memory tuning, a nightly dump backup |
@@ -84,6 +84,7 @@ modules/
   hardening.hcl
   observability.hcl
   firewall.hcl
+  fail2ban.hcl
 files/
   traefik/traefik.yml
   redis/redis.conf

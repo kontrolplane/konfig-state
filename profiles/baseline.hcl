@@ -14,6 +14,18 @@ package "ca-certificates" { ensure = "present" }
 # Automatic security updates.
 package "unattended-upgrades" { ensure = "present" }
 
+# Turn on the periodic run. The package already ships the security origin, so
+# this is what makes updates actually apply.
+file "auto-upgrades" {
+  path    = "/etc/apt/apt.conf.d/20auto-upgrades"
+  mode    = "0644"
+  require = ["package.unattended-upgrades"]
+  content = <<-EOT
+    APT::Periodic::Update-Package-Lists "1";
+    APT::Periodic::Unattended-Upgrade "1";
+  EOT
+}
+
 # Time synchronisation.
 package "chrony" { ensure = "present" }
 

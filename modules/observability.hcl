@@ -35,6 +35,6 @@ cmd "reload-systemd-node-exporter" {
 
 service "node_exporter" {
   ensure  = "running"
-  require = ["file.node-exporter-service"]
+  require = ["cmd.reload-systemd-node-exporter"]
   watch   = ["file.node-exporter-service"]
 }

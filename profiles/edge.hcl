@@ -103,7 +103,7 @@ cmd "reload-systemd-traefik" {
 
 service "traefik" {
   ensure  = "running"
-  require = ["file.traefik-service", "file.traefik-configuration", "file.traefik-state"]
+  require = ["cmd.reload-systemd-traefik", "file.traefik-configuration", "file.traefik-state"]
   watch   = ["file.traefik-configuration", "file.traefik-dynamic", "file.traefik-service"]
 }
 

@@ -19,6 +19,10 @@ profile "baseline" {
   include "observability" {
     args = { version = "1.8.2" }
   }
+
+  include "fail2ban" {
+    args = { bantime = "1h" }
+  }
 }
 
 # Edge tier: traefik reverse proxy and TLS terminator (role=edge).
@@ -152,5 +156,13 @@ module "firewall" {
   document = "modules/firewall.hcl"
   parameter "ports" {
     default = "22"
+  }
+}
+
+# Brute-force protection (fail2ban) for the ssh service.
+module "fail2ban" {
+  document = "modules/fail2ban.hcl"
+  parameter "bantime" {
+    default = "1h"
   }
 }
