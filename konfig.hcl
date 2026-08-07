@@ -166,3 +166,56 @@ module "fail2ban" {
     default = "1h"
   }
 }
+
+# Runtime behaviour, declared here like everything else.
+
+# When a beacon reports a service down (the beacon blocks in the edge and
+# application profiles), re-converge that host so desired state brings the
+# service back.
+reactor "self-heal" {
+  category = "beacon"
+  event    = "service_down"
+  action   = "converge"
+}
+
+# Ordered rollout across the tiers: the database first, then the application a
+# quarter at a time, then the edge. Trigger it with:
+# konfig orchestrations run rolling-deploy
+orchestration "rolling-deploy" {
+  step "migrate-database" {
+    function = "converge"
+    requirement {
+      fact     = "role"
+      operator = "equals"
+      value    = "database"
+    }
+  }
+
+  step "restart-application" {
+    function = "converge"
+    batch    = "25%"
+    require  = ["migrate-database"]
+    requirement {
+      fact     = "role"
+      operator = "equals"
+      value    = "application"
+    }
+  }
+
+  step "reload-edge" {
+    function = "converge"
+    require  = ["restart-application"]
+    requirement {
+      fact     = "role"
+      operator = "equals"
+      value    = "edge"
+    }
+  }
+}
+
+# Enforce desired state every night, so out-of-band drift never lasts more than
+# a day even between the controlplane's own drift checks.
+schedule "nightly-converge" {
+  cron     = "0 3 * * *"
+  function = "converge"
+}

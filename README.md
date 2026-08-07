@@ -68,9 +68,8 @@ file it depends on changes.
 ## Layout
 
 The manifest is `konfig.hcl`. The `profiles/` and `modules/` directories hold
-the documents it references, `files/` holds file-store content referenced by
-`source = "konfig://..."`, and `reference/` documents the runtime objects that
-are applied through the API or CLI rather than synchronised from git.
+the documents it references, and `files/` holds file-store content referenced
+by `source = "konfig://..."`.
 
 ```
 konfig.hcl
@@ -88,17 +87,17 @@ modules/
 files/
   traefik/traefik.yml
   redis/redis.conf
-reference/
-  reactors.md
-  schedules.md
 ```
 
-## Reactors and schedules
+## Reactors, orchestrations, and schedules
 
-Reactors (self-healing when a service stops) and schedules (a nightly converge)
-are runtime objects konfig does not synchronise from git yet. They are
-documented under [reference/](reference/README.md) with the commands to apply
-them.
+Runtime behaviour is declared in `konfig.hcl` alongside the configuration. The
+`self-heal` reactor re-converges a host when a beacon reports its service down.
+The `rolling-deploy` orchestration rolls a release across the tiers in order
+(database, then application at 25 percent a time, then edge); trigger it with
+`konfig orchestrations run rolling-deploy`. The `nightly-converge` schedule
+re-applies desired state every night. All three are reconciled from this
+repository like everything else, so removing a block removes the object.
 
 ## Secrets
 
