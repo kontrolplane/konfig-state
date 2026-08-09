@@ -101,15 +101,35 @@ repository like everything else, so removing a block removes the object.
 
 The `legacy-database` `ssh_host` shows the SSH inventory: a machine managed over
 SSH rather than with an agent, carrying the same facts so the same profiles
-target it. Listing it works today (`konfig ssh-hosts`); the SSH executor that
-converges it is a later slice.
+target it. A `konfig run` reaches it alongside the agents (`ping` and `command`
+always, and `converge` once the controlplane has an applier binary configured),
+so the `database` profile converges this host over SSH with no agent installed.
+See the deployment guide for the SSH key and applier settings the controlplane
+needs.
 
 ## Secrets
 
-konfig does not manage secrets yet, so nothing secret lives in this repository.
-The application reads its database password and similar from
-`/etc/acme-web/secrets.env`, an environment file you place on the application
-hosts out of band; its systemd unit loads it if present.
+konfig carries secrets sealed in git. `konfig seal` encrypts a value to your
+organisation's public key and prints an `ENC[...]` string safe to commit inside
+a `value` block; the controlplane opens it only while rendering an agent's
+state, and the value never appears in plaintext over the API. A value can also
+reference a secret the controlplane resolves at render time (`env://NAME` or
+`file://PATH`) rather than sealing it.
+
+This repository ships neither, because a sealed value is encrypted to one
+specific organisation and would not open for anyone else who clones this. To
+give the application its database password from git, seal your own and add it to
+a value the `application` profile reads:
+
+```sh
+konfig seal --value 'your-database-password'
+# ENC[...]  paste this into a value block, keyed for example as db_password
+```
+
+Until you do, the application reads its database password from
+`/etc/acme-web/secrets.env`, an environment file placed on the application hosts
+out of band, which its systemd unit loads if present. See the konfig secrets
+guide for sealing, rotation, and the external reference schemes.
 
 ## Before you deploy
 
