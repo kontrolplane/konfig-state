@@ -219,3 +219,15 @@ schedule "nightly-converge" {
   cron     = "0 3 * * *"
   function = "converge"
 }
+
+# A legacy database host managed over SSH rather than with an agent. It carries
+# the same role and environment facts, so the database profile targets it too
+# once the SSH executor lands.
+ssh_host "legacy-database" {
+  address = "10.0.0.20"
+  user    = "ops"
+  facts = {
+    role        = "database"
+    environment = "production"
+  }
+}

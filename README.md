@@ -99,6 +99,11 @@ The `rolling-deploy` orchestration rolls a release across the tiers in order
 re-applies desired state every night. All three are reconciled from this
 repository like everything else, so removing a block removes the object.
 
+The `legacy-database` `ssh_host` shows the SSH inventory: a machine managed over
+SSH rather than with an agent, carrying the same facts so the same profiles
+target it. Listing it works today (`konfig ssh-hosts`); the SSH executor that
+converges it is a later slice.
+
 ## Secrets
 
 konfig does not manage secrets yet, so nothing secret lives in this repository.
