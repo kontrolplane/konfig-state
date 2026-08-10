@@ -1,6 +1,6 @@
 # konfig-state
 
-desired state for the acme fleet, managed as code. edit a file, open a pull
+desired state for the kontrolplane fleet, managed as code. edit a file, open a pull
 request, merge. the konfig controlplane reconciles every agent to match this
 repository on each sync, and anything removed from `konfig.hcl` is removed from
 the fleet.
@@ -16,7 +16,7 @@ two-minute poll), then check status - last commit hash, last sync, any parse
 error:
 
 ```sh
-konfig git-source set https://github.com/acme/konfig-state.git main
+konfig git-source set https://github.com/kontrolplane/konfig-state.git main
 konfig git-source sync
 konfig git-source
 ```

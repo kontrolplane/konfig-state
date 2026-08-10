@@ -45,7 +45,7 @@ user "deploy" {
   shell   = "/bin/bash"
   home    = "/home/deploy"
   require = ["group.deploy"]
-  authorized_keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyReplaceMe deploy@acme"]
+  authorized_keys = ["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyReplaceMe deploy@kontrolplane"]
 }
 
 file "deploy-sudoers" {
