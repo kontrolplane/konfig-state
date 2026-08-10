@@ -1,9 +1,3 @@
-# The application tier: a single application node. It deploys
-# kontrolplane/system-information, a small HTTP service that reports the host's
-# system information, as the fleet's reference application. Fetch a released
-# tarball, run it as a systemd service, and watch it with a beacon so the
-# self-heal reactor brings it back if it stops.
-
 group "system-information" { ensure = "present" }
 
 user "system-information" {

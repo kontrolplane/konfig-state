@@ -1,8 +1,3 @@
-# Host firewall via nftables. The including profile passes the TCP ports to
-# accept as a comma-separated params.ports; always include 22 so a converge
-# cannot lock out SSH. The ruleset is a managed file, so converges stay
-# idempotent and a change reloads it.
-
 package "nftables" { ensure = "present" }
 
 file "nftables-ruleset" {
