@@ -20,7 +20,7 @@ file "nftables-ruleset" {
         ct state established,related accept
         ct state invalid drop
         ip protocol icmp accept
-        ip6 nexthdr ipv6-icmp accept
+        ip6 nexthdr icmpv6 accept
         tcp dport { ${params.ports} } accept
       }
       chain forward {
