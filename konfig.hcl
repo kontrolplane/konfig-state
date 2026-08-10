@@ -181,8 +181,17 @@ orchestration "rolling-deploy" {
 }
 
 # Enforce desired state every night, so out-of-band drift never lasts more than
-# a day even between the controlplane's own drift checks.
+# a day even between the controlplane's own drift checks. A function schedule
+# fans the function out across every online agent on the cron.
 schedule "nightly-converge" {
   cron     = "0 3 * * *"
   function = "converge"
+}
+
+# The other schedule kind: run an orchestration on a cron instead of a bare
+# function. This triggers the rolling-deploy orchestration every Sunday at
+# 04:00, converging the database first and then the application in order.
+schedule "weekly-rollout" {
+  cron          = "0 4 * * 0"
+  orchestration = "rolling-deploy"
 }
