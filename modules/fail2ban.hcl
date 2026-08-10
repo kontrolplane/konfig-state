@@ -3,6 +3,10 @@
 
 package "fail2ban" { ensure = "present" }
 
+# fail2ban's `backend = systemd` reads the journal through this binding; without
+# it the server fails to start.
+package "python3-systemd" { ensure = "present" }
+
 file "fail2ban-jail" {
   path    = "/etc/fail2ban/jail.local"
   mode    = "0644"
@@ -23,6 +27,6 @@ file "fail2ban-jail" {
 
 service "fail2ban" {
   ensure  = "running"
-  require = ["package.fail2ban", "file.fail2ban-jail"]
+  require = ["package.fail2ban", "package.python3-systemd", "file.fail2ban-jail"]
   watch   = ["file.fail2ban-jail"]
 }

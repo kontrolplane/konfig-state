@@ -7,6 +7,10 @@ package "vim" { ensure = "present" }
 
 package "htop" { ensure = "present" }
 
+# SSH access to every host (the deploy user's keys land below). Also what
+# fail2ban's sshd jail watches.
+package "openssh-server" { ensure = "present" }
+
 # Trusted certificate authority bundle, required for HTTPS: package downloads and
 # the archive fetches in other profiles.
 package "ca-certificates" { ensure = "present" }
