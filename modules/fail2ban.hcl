@@ -8,6 +8,11 @@ file "fail2ban-jail" {
   mode    = "0644"
   require = ["package.fail2ban"]
   content = <<-EOT
+    [DEFAULT]
+    # Ban with nftables (the firewall this fleet uses); the default iptables
+    # action would need iptables installed.
+    banaction = nftables-multiport
+
     [sshd]
     enabled  = true
     backend  = systemd

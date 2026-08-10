@@ -68,7 +68,8 @@ value "fleet" {
     timezone            = "UTC"
     administrator_email = "ops@acme.example"
     log_level           = "info"
-    application_version = "1.10.2"
+
+    system_information_version = "0.1.0"
 
     # The database node and the application database/credentials.
     db_host         = "kontrolplane-postgresql-01"
