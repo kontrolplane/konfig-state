@@ -49,7 +49,7 @@ Use `environment=staging` on staging hosts to pull the staging values instead.
 |---------|-----------|----------|
 | `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time synchronisation, a `deploy` sudo user, sysctl hardening, timezone, a login banner. Includes the `hardening`, `observability`, and `fail2ban` modules. |
 | `edge` | `role=edge` | traefik reverse proxy from the release binary, HTTP to HTTPS redirect with Let's Encrypt certificates, proxies to the application tier, restart on change, a service beacon |
-| `application` | `role=application` | the acme-web release binary, a templated configuration, a systemd service, restart on change, a service beacon |
+| `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in for your app), a templated configuration, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, shared-memory tuning, a nightly dump backup |
 | `cache` | `role=cache` | redis with a tuned configuration, reload on change |
 
@@ -137,8 +137,9 @@ Replace the placeholder SSH key in `profiles/baseline.hcl` (`authorized_keys`)
 with your team's real public keys, and review the sudoers drop-in in the same
 file, which grants the `deploy` group passwordless sudo. Set the Let's Encrypt
 contact email in `files/traefik/traefik.yml` and the public route in
-`profiles/edge.hcl`, and point the `archive` source in
-`profiles/application.hcl` at your real release artifact.
+`profiles/edge.hcl`, and point the `archive` source and `ExecStart` in
+`profiles/application.hcl` at your real release artifact instead of the
+traefik/whoami stand-in it ships with.
 
 ## Adapting to other distributions
 

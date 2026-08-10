@@ -1,6 +1,8 @@
-# The acme-web application, deployed from a release binary and run as a systemd
-# service. Replace the archive source with your real release artifact.
-# ${value.application_version} and ${arch} pick the release.
+# The application tier: a release binary run as a systemd service. To keep this
+# example runnable end to end, it deploys traefik/whoami as a small real
+# stand-in that serves HTTP on the port the edge tier proxies to. Replace the
+# archive source and the ExecStart with your own release to run your application
+# instead. ${value.application_version} and ${arch} pick the release.
 
 group "acme-web" { ensure = "present" }
 
@@ -12,9 +14,9 @@ user "acme-web" {
 }
 
 archive "acme-web" {
-  source  = "https://github.com/acme/acme-web/releases/download/v${value.application_version}/acme-web_${value.application_version}_linux_${arch}.tar.gz"
+  source  = "https://github.com/traefik/whoami/releases/download/v${value.application_version}/whoami_v${value.application_version}_linux_${arch}.tar.gz"
   path    = "/opt/acme-web/${value.application_version}"
-  creates = "/opt/acme-web/${value.application_version}/acme-web"
+  creates = "/opt/acme-web/${value.application_version}/whoami"
 }
 
 # Application configuration, templated with the fleet's service addresses and
@@ -56,7 +58,7 @@ file "acme-web-service" {
     # this repository never contains. The leading dash makes it optional so the
     # unit still starts before you provide it. See README.
     EnvironmentFile=-/etc/acme-web/secrets.env
-    ExecStart=/opt/acme-web/${value.application_version}/acme-web --config /etc/acme-web/config.yaml
+    ExecStart=/opt/acme-web/${value.application_version}/whoami -port 8080
     Restart=on-failure
 
     [Install]

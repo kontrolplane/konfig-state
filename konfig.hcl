@@ -101,7 +101,7 @@ value "fleet" {
     cache_host          = "cache.acme.internal"
     application_host    = "application.acme.internal"
     traefik_version     = "3.3.1"
-    application_version = "1.0.0"
+    application_version = "1.10.2"
   }
 }
 
