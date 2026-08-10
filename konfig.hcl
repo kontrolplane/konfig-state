@@ -4,8 +4,9 @@
 # reconciles every agent to match this repository on each synchronisation.
 # Anything removed here is removed there.
 #
-# Assumes a Debian or Ubuntu fleet (apt and systemd). See README.md for the
-# fleet model and how to adapt to other distributions.
+# The fleet is one application node backed by a single PostgreSQL node that
+# ships nightly backups to an S3 store. Assumes a Debian or Ubuntu fleet (apt and
+# systemd). See README.md for the model and how to adapt to other distributions.
 
 # Baseline: applied to every host (an empty selector matches all).
 profile "baseline" {
@@ -25,22 +26,7 @@ profile "baseline" {
   }
 }
 
-# Edge tier: traefik reverse proxy and TLS terminator (role=edge).
-profile "edge" {
-  priority = 10
-  document = "profiles/edge.hcl"
-  requirement {
-    fact     = "role"
-    operator = "equals"
-    value    = "edge"
-  }
-
-  include "firewall" {
-    args = { ports = "22, 80, 443" }
-  }
-}
-
-# Application tier (role=application).
+# Application tier: a single application node (role=application).
 profile "application" {
   priority = 10
   document = "profiles/application.hcl"
@@ -55,7 +41,7 @@ profile "application" {
   }
 }
 
-# Database tier: postgresql (role=database).
+# Database tier: a single PostgreSQL node that backs up to S3 (role=database).
 profile "database" {
   priority = 10
   document = "profiles/database.hcl"
@@ -67,21 +53,6 @@ profile "database" {
 
   include "firewall" {
     args = { ports = "22, 5432" }
-  }
-}
-
-# Cache tier: redis (role=cache).
-profile "cache" {
-  priority = 10
-  document = "profiles/cache.hcl"
-  requirement {
-    fact     = "role"
-    operator = "equals"
-    value    = "cache"
-  }
-
-  include "firewall" {
-    args = { ports = "22, 6379" }
   }
 }
 
@@ -97,11 +68,20 @@ value "fleet" {
     timezone            = "UTC"
     administrator_email = "ops@acme.example"
     log_level           = "info"
-    database_host       = "database.acme.internal"
-    cache_host          = "cache.acme.internal"
-    application_host    = "application.acme.internal"
-    traefik_version     = "3.3.1"
     application_version = "1.10.2"
+
+    # The database node and the application database/credentials.
+    db_host         = "kontrolplane-postgresql-01"
+    db_name         = "acme"
+    db_app_user     = "acme"
+    db_app_password = "acme-app-password"
+
+    # The S3 store the database backs up to (the MinIO container). Demo
+    # credentials; seal them (konfig seal) for anything real.
+    s3_endpoint   = "http://kontrolplane-s3-01:9000"
+    s3_bucket     = "backups"
+    s3_access_key = "konfig"
+    s3_secret_key = "konfig-secret"
   }
 }
 
@@ -169,20 +149,18 @@ module "fail2ban" {
 
 # Runtime behaviour, declared here like everything else.
 
-# When a beacon reports a service down (the beacon blocks in the edge and
-# application profiles), re-converge that host so desired state brings the
-# service back.
+# When a beacon reports a service down (the application and database profiles
+# block one), re-converge that host so desired state brings the service back.
 reactor "self-heal" {
   category = "beacon"
   event    = "service_down"
   action   = "converge"
 }
 
-# Ordered rollout across the tiers: the database first, then the application a
-# quarter at a time, then the edge. Trigger it with:
-# konfig orchestrations run rolling-deploy
+# Ordered rollout: converge the database cluster first, then the application.
+# Trigger it with: konfig orchestrations run rolling-deploy
 orchestration "rolling-deploy" {
-  step "migrate-database" {
+  step "converge-database" {
     function = "converge"
     requirement {
       fact     = "role"
@@ -191,24 +169,13 @@ orchestration "rolling-deploy" {
     }
   }
 
-  step "restart-application" {
+  step "converge-application" {
     function = "converge"
-    batch    = "25%"
-    require  = ["migrate-database"]
+    require  = ["converge-database"]
     requirement {
       fact     = "role"
       operator = "equals"
       value    = "application"
-    }
-  }
-
-  step "reload-edge" {
-    function = "converge"
-    require  = ["restart-application"]
-    requirement {
-      fact     = "role"
-      operator = "equals"
-      value    = "edge"
     }
   }
 }
@@ -218,16 +185,4 @@ orchestration "rolling-deploy" {
 schedule "nightly-converge" {
   cron     = "0 3 * * *"
   function = "converge"
-}
-
-# A legacy database host managed over SSH rather than with an agent. It carries
-# the same role and environment facts, so the database profile targets it too
-# once the SSH executor lands.
-ssh_host "legacy-database" {
-  address = "10.0.0.20"
-  user    = "ops"
-  facts = {
-    role        = "database"
-    environment = "production"
-  }
 }

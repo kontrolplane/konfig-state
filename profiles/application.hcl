@@ -1,8 +1,7 @@
-# The application tier: a release binary run as a systemd service. To keep this
-# example runnable end to end, it deploys traefik/whoami as a small real
-# stand-in that serves HTTP on the port the edge tier proxies to. Replace the
-# archive source and the ExecStart with your own release to run your application
-# instead. ${value.application_version} and ${arch} pick the release.
+# The application tier: a single application node. To keep this example runnable
+# end to end it deploys traefik/whoami as a small real HTTP service standing in
+# for your application; replace the archive source and ExecStart with your own
+# release. Its configuration points at the PostgreSQL node.
 
 group "acme-web" { ensure = "present" }
 
@@ -19,9 +18,9 @@ archive "acme-web" {
   creates = "/opt/acme-web/${value.application_version}/whoami"
 }
 
-# Application configuration, templated with the fleet's service addresses and
-# the host's environment. Non-secret values only; secrets arrive through the
-# systemd unit's environment file.
+# Application configuration, templated with the cluster connection string. The
+# stand-in does not read it, but it shows how konfig renders values into a real
+# config file; your application would consume it.
 file "acme-web-configuration" {
   path    = "/etc/acme-web/config.yaml"
   mode    = "0644"
@@ -34,11 +33,7 @@ file "acme-web-configuration" {
     log:
       level: ${value.log_level}
     database:
-      host: ${value.database_host}
-      port: 5432
-    cache:
-      host: ${value.cache_host}
-      port: 6379
+      url: "postgresql://${value.db_app_user}@${value.db_host}/${value.db_name}?sslmode=disable"
   EOT
 }
 
@@ -54,9 +49,8 @@ file "acme-web-service" {
     [Service]
     User=acme-web
     Group=acme-web
-    # Secrets (the database password and similar) come from an out-of-band file
-    # this repository never contains. The leading dash makes it optional so the
-    # unit still starts before you provide it. See README.
+    # The database password comes from an out-of-band environment file. See the
+    # secrets note in the README; the leading dash makes it optional.
     EnvironmentFile=-/etc/acme-web/secrets.env
     ExecStart=/opt/acme-web/${value.application_version}/whoami -port 8080
     Restart=on-failure
@@ -77,7 +71,6 @@ service "acme-web" {
   watch   = ["file.acme-web-configuration", "file.acme-web-service"]
 }
 
-# Report when the application stops so the self-heal reactor can re-converge.
 beacon "acme-web-down" {
   type    = "service"
   service = "acme-web"
