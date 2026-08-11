@@ -14,10 +14,7 @@ file "auto-upgrades" {
   path    = "/etc/apt/apt.conf.d/20auto-upgrades"
   mode    = "0644"
   require = ["package.unattended-upgrades"]
-  content = <<-EOT
-    APT::Periodic::Update-Package-Lists "1";
-    APT::Periodic::Unattended-Upgrade "1";
-  EOT
+  source  = "konfig://20auto-upgrades"
 }
 
 package "chrony" { ensure = "present" }
@@ -28,9 +25,10 @@ service "chrony" {
 }
 
 file "login-banner" {
-  path    = "/etc/motd"
-  mode    = "0644"
-  content = "${value.organisation} fleet, host ${hostname}, environment ${value.environment}.\nManaged by konfig. Make changes in the configuration repository, not by hand.\n"
+  path   = "/etc/motd"
+  mode   = "0644"
+  source = "konfig://motd.tmpl"
+  render = true
 }
 
 group "deploy" {

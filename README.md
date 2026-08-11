@@ -63,7 +63,9 @@ changed.
 ## layout
 
 the manifest is `konfig.hcl`. `profiles/` and `modules/` hold the documents it
-references.
+references, and `files/` holds artifacts served to agents by name with
+`source = "konfig://<name>"` (add `render = true` to template one before it is
+written).
 
 ```
 konfig.hcl
@@ -75,6 +77,9 @@ modules/
   hardening.hcl
   observability.hcl
   firewall.hcl
+files/
+  20auto-upgrades      # served verbatim
+  motd.tmpl            # rendered with the agent's facts and value
 ```
 
 ## reactors, orchestrations, and schedules
