@@ -6,7 +6,12 @@ file "nftables-ruleset" {
   require = ["package.nftables"]
   content = <<-EOT
     #!/usr/sbin/nft -f
-    flush ruleset
+    # Replace only this table, never the whole ruleset: `flush ruleset` also
+    # deletes tables other tools own — notably Docker's nat rules, which are what
+    # make the embedded DNS resolver at 127.0.0.11 work, so a reload would break
+    # name resolution for everything on the host.
+    table inet filter
+    delete table inet filter
 
     table inet filter {
       chain input {
