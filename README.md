@@ -43,7 +43,7 @@ KONFIG_AGENT_FACTS='role=application,environment=production'
 
 | profile | applies to | contents |
 |---------|-----------|----------|
-| `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time sync, a `deploy` sudo user, sysctl hardening, timezone, a login banner. includes the `hardening`, `observability`, and `fail2ban` modules. |
+| `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time sync, a `deploy` sudo user, sysctl hardening, timezone, a login banner. includes the `hardening` and `observability` modules. |
 | `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in), a templated config pointing at the database, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, a systemd service, a service beacon |
 

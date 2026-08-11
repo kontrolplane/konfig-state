@@ -9,10 +9,6 @@ profile "baseline" {
   include "observability" {
     args = { version = "1.8.2" }
   }
-
-  include "fail2ban" {
-    args = { bantime = "1h" }
-  }
 }
 
 profile "application" {
@@ -113,14 +109,6 @@ module "firewall" {
 
   parameter "ports" {
     default = "22"
-  }
-}
-
-module "fail2ban" {
-  document = "modules/fail2ban.hcl"
-
-  parameter "bantime" {
-    default = "1h"
   }
 }
 
