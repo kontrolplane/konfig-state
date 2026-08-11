@@ -78,8 +78,8 @@ modules/
   observability.hcl
   firewall.hcl
 files/
-  20auto-upgrades      # served verbatim
-  motd.tmpl            # rendered with the agent's facts and value
+  auto-upgrades.conf   # served verbatim
+  motd                 # rendered with the agent's facts and value (render = true)
 ```
 
 ## reactors, orchestrations, and schedules

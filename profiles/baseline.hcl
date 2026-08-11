@@ -14,7 +14,7 @@ file "auto-upgrades" {
   path    = "/etc/apt/apt.conf.d/20auto-upgrades"
   mode    = "0644"
   require = ["package.unattended-upgrades"]
-  source  = "konfig://20auto-upgrades"
+  source  = "konfig://auto-upgrades.conf"
 }
 
 package "chrony" { ensure = "present" }
@@ -27,7 +27,7 @@ service "chrony" {
 file "login-banner" {
   path   = "/etc/motd"
   mode   = "0644"
-  source = "konfig://motd.tmpl"
+  source = "konfig://motd"
   render = true
 }
 
