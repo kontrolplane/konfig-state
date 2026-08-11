@@ -57,7 +57,7 @@ value sets defaults (organisation, timezone, the database host), and the
 
 requisites order work and propagate change. `require` sequences resources, so a
 service waits on its binary and config. `watch` restarts a service when a file
-it depends on changes. `onchanges` runs a command only when a dependency
+it depends on changes. `on_changes` runs a command only when a dependency
 changed.
 
 ## layout

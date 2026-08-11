@@ -33,14 +33,14 @@ file "system-information-service" {
   EOT
 }
 
-cmd "reload-systemd-system-information" {
-  run       = "systemctl daemon-reload"
-  onchanges = ["file.system-information-service"]
+command "reload-systemd-system-information" {
+  run        = "systemctl daemon-reload"
+  on_changes = ["file.system-information-service"]
 }
 
 service "system-information" {
   ensure  = "running"
-  require = ["cmd.reload-systemd-system-information"]
+  require = ["command.reload-systemd-system-information"]
   watch   = ["file.system-information-service"]
 }
 

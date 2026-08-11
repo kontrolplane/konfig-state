@@ -63,7 +63,7 @@ sysctl "vm.swappiness" { value = "10" }
 
 sysctl "kernel.unprivileged_bpf_disabled" { value = "1" }
 
-cmd "set-timezone" {
+command "set-timezone" {
   run    = "timedatectl set-timezone ${value.timezone}"
   unless = "test \"$(timedatectl show -p Timezone --value)\" = \"${value.timezone}\""
 }

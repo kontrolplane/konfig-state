@@ -23,13 +23,13 @@ file "node-exporter-service" {
   EOT
 }
 
-cmd "reload-systemd-node-exporter" {
-  run       = "systemctl daemon-reload"
-  onchanges = ["file.node-exporter-service"]
+command "reload-systemd-node-exporter" {
+  run        = "systemctl daemon-reload"
+  on_changes = ["file.node-exporter-service"]
 }
 
 service "node_exporter" {
   ensure  = "running"
-  require = ["cmd.reload-systemd-node-exporter"]
+  require = ["command.reload-systemd-node-exporter"]
   watch   = ["file.node-exporter-service"]
 }
