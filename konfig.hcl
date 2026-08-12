@@ -99,22 +99,6 @@ value "production" {
   }
 }
 
-# `exists` matches on a fact being reported at all, whatever its value: a host
-# that says which datacentre it is in syncs time from that datacentre's own
-# server instead of the public pool. The baseline reads value.ntp_pool.
-value "datacentre-time" {
-  priority = 20
-
-  data = {
-    ntp_pool = "ntp.internal"
-  }
-
-  requirement {
-    fact     = "datacenter"
-    operator = "exists"
-  }
-}
-
 value "staging" {
   priority = 10
 
@@ -127,6 +111,21 @@ value "staging" {
     fact     = "environment"
     operator = "equals"
     value    = "staging"
+  }
+}
+
+value "development" {
+  priority = 10
+
+  data = {
+    environment = "development"
+    log_level   = "debug"
+  }
+
+  requirement {
+    fact     = "environment"
+    operator = "equals"
+    value    = "development"
   }
 }
 

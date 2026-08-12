@@ -40,10 +40,6 @@ to every host and needs no fact.
 | database | `role=database` and `environment=production` |
 | storage | `role=storage` or `role=backup` (no host in the two-node example) |
 
-optional facts a host may also report: `datacenter` (any value) pulls the local
-apt mirror, and `hostname` is reported automatically and used by the
-`weekly-apt-refresh` schedule.
-
 provide them through `KONFIG_AGENT_FACTS`, or write them to `/etc/konfig/facts`,
 one per line. use `environment=staging` on staging hosts to pull staging values.
 
