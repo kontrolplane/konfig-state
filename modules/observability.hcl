@@ -5,9 +5,11 @@ archive "node-exporter" {
 }
 
 file "node-exporter-service" {
-  path    = "/etc/systemd/system/node_exporter.service"
-  mode    = "0644"
-  require = ["archive.node-exporter"]
+  path = "/etc/systemd/system/node_exporter.service"
+  mode = "0644"
+  require = [
+    archive.node-exporter,
+  ]
   content = <<-EOT
     [Unit]
     Description=Prometheus Node Exporter
@@ -24,12 +26,18 @@ file "node-exporter-service" {
 }
 
 command "reload-systemd-node-exporter" {
-  run        = "systemctl daemon-reload"
-  on_changes = ["file.node-exporter-service"]
+  run = "systemctl daemon-reload"
+  on_changes = [
+    file.node-exporter-service,
+  ]
 }
 
 service "node_exporter" {
-  ensure  = "running"
-  require = ["command.reload-systemd-node-exporter"]
-  watch   = ["file.node-exporter-service"]
+  ensure = "running"
+  require = [
+    command.reload-systemd-node-exporter,
+  ]
+  watch = [
+    file.node-exporter-service,
+  ]
 }

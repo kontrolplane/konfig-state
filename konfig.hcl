@@ -10,9 +10,10 @@ profile "baseline" {
   }
 
   include "observability" {
-    args = { version = "1.8.2" }
+    args = {
+      version = "1.8.2"
+    }
   }
-
 }
 
 profile "application" {
@@ -26,7 +27,9 @@ profile "application" {
   }
 
   include "firewall" {
-    args = { ports = "22, 8080" }
+    args = {
+      ports = "22, 8080"
+    }
   }
 }
 
@@ -41,7 +44,9 @@ profile "database" {
   }
 
   include "firewall" {
-    args = { ports = "22, 5432" }
+    args = {
+      ports = "22, 5432"
+    }
   }
 }
 
@@ -54,9 +59,11 @@ profile "storage" {
   requirement {
     fact     = "role"
     operator = "in"
-    values   = ["storage", "backup"]
+    values = [
+      "storage",
+      "backup",
+    ]
   }
-
 }
 
 value "fleet" {
@@ -151,7 +158,6 @@ module "firewall" {
   }
 }
 
-
 reactor "self-heal" {
   category = "beacon"
   event    = "service_down"
@@ -207,7 +213,9 @@ orchestration "rolling-deploy" {
 
   step "converge-application" {
     function = "converge"
-    require  = ["converge-database"]
+    require = [
+      "converge-database",
+    ]
 
     requirement {
       fact     = "role"
@@ -224,7 +232,7 @@ schedule "nightly-converge" {
 
 schedule "weekly-rollout" {
   cron          = "0 4 * * 0"
-  orchestration = "rolling-deploy"
+  orchestration = orchestration.rolling-deploy
 }
 
 # A schedule can carry a selector and a batch of its own: re-converge the

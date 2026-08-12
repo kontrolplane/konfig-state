@@ -6,11 +6,15 @@
 # is here because these are the resource types a container cannot exercise: a
 # kernel module, a real mount, and a git working copy.
 
-package "nfs-common" { ensure = "present" }
+package "nfs-common" {
+  ensure = "present"
+}
 
 kernel_module "nfs" {
-  ensure  = "present"
-  require = ["package.nfs-common"]
+  ensure = "present"
+  require = [
+    package.nfs-common,
+  ]
 }
 
 # A mount is labelled by its mount point: konfig runs `mount <device> <name>`.
@@ -19,24 +23,34 @@ mount "/srv/backups" {
   fs_type = "nfs4"
   options = "rw,noatime,_netdev"
   ensure  = "mounted"
-  require = ["kernel_module.nfs"]
+  require = [
+    kernel_module.nfs,
+  ]
 }
 
-package "git" { ensure = "present" }
+package "git" {
+  ensure = "present"
+}
 
 # The scripts the backup job runs, kept at a revision rather than copied in.
 git "operations-scripts" {
   repository = "https://github.com/kontrolplane/operations.git"
   path       = "/opt/operations"
   revision   = "main"
-  require    = ["package.git"]
+  require = [
+    package.git,
+  ]
 }
 
-package "cron" { ensure = "present" }
+package "cron" {
+  ensure = "present"
+}
 
 service "cron" {
-  ensure  = "running"
-  require = ["package.cron"]
+  ensure = "running"
+  require = [
+    package.cron,
+  ]
 }
 
 # konfig owns this entry by name and tags it with a marker comment, so it can be
@@ -46,7 +60,11 @@ cron "nightly-backup" {
   schedule = "30 2 * * *"
   command  = "/opt/operations/bin/backup.sh /srv/backups >> /var/log/backup.log 2>&1"
   user     = "root"
-  require  = ["git.operations-scripts", "service.cron", "mount./srv/backups"]
+  require = [
+    git.operations-scripts,
+    service.cron,
+    mount["/srv/backups"],
+  ]
 }
 
 # Watches the share the backups land on. When it passes the threshold the agent

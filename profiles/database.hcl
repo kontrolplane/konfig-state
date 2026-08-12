@@ -1,8 +1,12 @@
-package "postgresql" { ensure = "present" }
+package "postgresql" {
+  ensure = "present"
+}
 
 service "postgresql" {
-  ensure  = "running"
-  require = ["package.postgresql"]
+  ensure = "running"
+  require = [
+    package.postgresql,
+  ]
 }
 
 beacon "postgresql-down" {

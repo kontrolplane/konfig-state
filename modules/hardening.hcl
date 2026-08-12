@@ -15,7 +15,9 @@ file "sshd-hardening" {
 
 service "ssh" {
   ensure = "running"
-  watch  = ["file.sshd-hardening"]
+  watch = [
+    file.sshd-hardening,
+  ]
 }
 
 # limits.conf belongs to the distribution, so konfig manages one marked block

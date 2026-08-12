@@ -1,10 +1,14 @@
-group "system-information" { ensure = "present" }
+group "system-information" {
+  ensure = "present"
+}
 
 user "system-information" {
-  ensure  = "present"
-  shell   = "/usr/sbin/nologin"
-  home    = "/var/lib/system-information"
-  require = ["group.system-information"]
+  ensure = "present"
+  shell  = "/usr/sbin/nologin"
+  home   = "/var/lib/system-information"
+  require = [
+    group.system-information,
+  ]
 }
 
 archive "system-information" {
@@ -14,9 +18,12 @@ archive "system-information" {
 }
 
 file "system-information-service" {
-  path    = "/etc/systemd/system/system-information.service"
-  mode    = "0644"
-  require = ["archive.system-information", "user.system-information"]
+  path = "/etc/systemd/system/system-information.service"
+  mode = "0644"
+  require = [
+    archive.system-information,
+    user.system-information,
+  ]
   content = <<-EOT
     [Unit]
     Description=system-information application
@@ -34,14 +41,20 @@ file "system-information-service" {
 }
 
 command "reload-systemd-system-information" {
-  run        = "systemctl daemon-reload"
-  on_changes = ["file.system-information-service"]
+  run = "systemctl daemon-reload"
+  on_changes = [
+    file.system-information-service,
+  ]
 }
 
 service "system-information" {
-  ensure  = "running"
-  require = ["command.reload-systemd-system-information"]
-  watch   = ["file.system-information-service"]
+  ensure = "running"
+  require = [
+    command.reload-systemd-system-information,
+  ]
+  watch = [
+    file.system-information-service,
+  ]
 }
 
 beacon "system-information-down" {

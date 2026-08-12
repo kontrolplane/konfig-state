@@ -1,9 +1,13 @@
-package "nftables" { ensure = "present" }
+package "nftables" {
+  ensure = "present"
+}
 
 file "nftables-ruleset" {
-  path    = "/etc/nftables.conf"
-  mode    = "0644"
-  require = ["package.nftables"]
+  path = "/etc/nftables.conf"
+  mode = "0644"
+  require = [
+    package.nftables,
+  ]
   content = <<-EOT
     #!/usr/sbin/nft -f
     # Replace only this table, never the whole ruleset: `flush ruleset` also
@@ -34,7 +38,12 @@ file "nftables-ruleset" {
 }
 
 service "nftables" {
-  ensure  = "running"
-  require = ["package.nftables", "file.nftables-ruleset"]
-  watch   = ["file.nftables-ruleset"]
+  ensure = "running"
+  require = [
+    package.nftables,
+    file.nftables-ruleset,
+  ]
+  watch = [
+    file.nftables-ruleset,
+  ]
 }
