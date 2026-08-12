@@ -23,7 +23,7 @@ service "ssh" {
 # rewritten on change; everything outside is left alone.
 block_in_file "deploy-limits" {
   path   = "/etc/security/limits.conf"
-  marker = "# {mark} konfig deploy limits"
+  marker = "deploy-limits"
   ensure = "present"
   block  = <<-EOT
     deploy soft nofile ${params.nofile}

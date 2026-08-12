@@ -13,9 +13,6 @@ profile "baseline" {
     args = { version = "1.8.2" }
   }
 
-  include "timekeeping" {
-    args = { pool = "time.cloudflare.com" }
-  }
 }
 
 profile "application" {
@@ -60,12 +57,6 @@ profile "storage" {
     values   = ["storage", "backup"]
   }
 
-  include "backups" {
-    args = {
-      destination    = "/var/backups/postgresql"
-      retention_days = "14"
-    }
-  }
 }
 
 value "fleet" {
@@ -82,6 +73,7 @@ value "fleet" {
     db_name                    = "kontrolplane"
     db_app_user                = "kontrolplane"
     db_app_password            = "kontrolplane-app-password"
+    ntp_pool                   = "pool.ntp.org"
   }
 }
 
@@ -100,55 +92,19 @@ value "production" {
   }
 }
 
-# Secrets never sit in the repository in the clear. A value can hold a marker the
-# controlplane resolves as it dispatches: `ENC[...]` sealed with `konfig seal`, or
-# a reference to the controlplane's own environment or filesystem. The console
-# shows the marker, never the plaintext.
-value "credentials" {
-  priority = 10
-
-  data = {
-    db_backup_password = "env://KONFIG_DB_BACKUP_PASSWORD"
-    grafana_api_key    = "file:///run/secrets/grafana_api_key"
-    # db_replica_password = "ENC[7Y+24x3UpzaHVz79Zqj2JDLcQ9fCCYNg1qtE...]"
-  }
-
-  requirement {
-    fact     = "role"
-    operator = "equals"
-    value    = "database"
-  }
-}
-
-# `exists` targets hosts that report a fact at all, whatever its value: these
-# hosts sit in a datacentre and pull its local mirror.
-value "datacentre" {
+# `exists` matches on a fact being reported at all, whatever its value: a host
+# that says which datacentre it is in syncs time from that datacentre's own
+# server instead of the public pool. The baseline reads value.ntp_pool.
+value "datacentre-time" {
   priority = 20
 
   data = {
-    apt_mirror = "http://mirror.internal/debian"
+    ntp_pool = "ntp.internal"
   }
 
   requirement {
     fact     = "datacenter"
     operator = "exists"
-  }
-}
-
-# `not_equals` is the inverse: everything that is not production gets the noisier
-# defaults, including hosts that report no environment fact at all.
-value "non-production" {
-  priority = 5
-
-  data = {
-    log_level        = "debug"
-    retain_dumps_for = "3"
-  }
-
-  requirement {
-    fact     = "environment"
-    operator = "not_equals"
-    value    = "production"
   }
 }
 
@@ -195,25 +151,6 @@ module "firewall" {
   }
 }
 
-module "timekeeping" {
-  document = "modules/timekeeping.hcl"
-
-  parameter "pool" {
-    default = "pool.ntp.org"
-  }
-}
-
-# `destination` has no default: a profile including this module must say where
-# the dumps go, and konfig reports the missing arg rather than guessing.
-module "backups" {
-  document = "modules/backups.hcl"
-
-  parameter "destination" {}
-
-  parameter "retention_days" {
-    default = "7"
-  }
-}
 
 reactor "self-heal" {
   category = "beacon"
@@ -290,22 +227,17 @@ schedule "weekly-rollout" {
   orchestration = "rolling-deploy"
 }
 
-# A schedule can carry a selector and a batch of its own: refresh the package
-# index on the database tier one host at a time, so the tier is never all busy at
-# once. `matches` is a glob against the fact, not a regular expression.
-schedule "weekly-apt-refresh" {
+# A schedule can carry a selector and a batch of its own: re-converge the
+# database tier one host at a time, so the tier is never all busy at once.
+schedule "weekly-database-converge" {
   cron     = "0 5 * * 1"
-  function = "command"
+  function = "converge"
   batch    = "1"
 
-  args = {
-    command = "apt-get update"
-  }
-
   requirement {
-    fact     = "hostname"
-    operator = "matches"
-    value    = "kontrolplane-postgresql-*"
+    fact     = "role"
+    operator = "equals"
+    value    = "database"
   }
 }
 

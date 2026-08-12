@@ -58,7 +58,7 @@ KONFIG_AGENT_FACTS='role=application,environment=production'
 | `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time sync, a `deploy` sudo user, sysctl hardening, timezone, a login banner. includes the `hardening` and `observability` modules. |
 | `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in), a templated config pointing at the database, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, a systemd service, a service beacon |
-| `storage` | `role=storage` or `role=backup` | an nfs mount, its kernel module, a git working copy, a disk beacon, and the `backups` module. no host in this example reports those facts, so it converges nowhere — it is here to show the resource types a container cannot exercise, and to keep `cron` (which pulls a mail transport in behind it) off the other tiers |
+| `storage` | `role=storage` or `role=backup` | the backup tier: an nfs share mounted where backups land, its kernel module, a working copy of the operations scripts, a nightly cron entry that runs one of them, and a disk beacon watching the share fill. no host in this example reports those facts, so it converges nowhere — these are the resource types a container cannot exercise |
 
 each tier profile also includes the `firewall` module, which opens ssh plus that
 tier's ports with nftables.
@@ -74,11 +74,12 @@ so there is a working example of every form:
 
 | operator | where | matches |
 |----------|-------|---------|
-| `equals` | `application`, `database` profiles | the fact is exactly this value |
-| `in` | `storage` profile | the fact is one of several values |
-| `exists` | `datacentre` value | the host reports the fact at all, whatever its value |
-| `not_equals` | `non-production` value | the fact differs, including hosts that never report it |
-| `matches` | `weekly-apt-refresh` schedule | a glob against the fact (`kontrolplane-postgresql-*`), not a regular expression |
+| `equals` | `application` and `database` profiles, `production`/`staging` values | the fact is exactly this value |
+| `in` | `storage` profile | the fact is one of several values, so one profile covers a storage and a backup tier |
+| `exists` | `datacentre-time` value | the host reports the fact at all, whatever its value |
+
+`not_equals` and `matches` (a glob, not a regular expression) round out the set;
+see the [configuration reference](https://github.com/kontrolplane/konfig/blob/main/docs/profiles-values-modules.md).
 
 requisites order work and propagate change. `require` sequences resources, so a
 service waits on its binary and config. `watch` restarts a service when a file
@@ -103,8 +104,6 @@ modules/
   hardening.hcl
   observability.hcl
   firewall.hcl
-  timekeeping.hcl
-  backups.hcl
 files/
   auto-upgrades.conf   # served verbatim
   motd                 # rendered with the agent's facts and value (render = true)
@@ -112,8 +111,8 @@ files/
 
 ## resource types
 
-between them the documents here use every resource type konfig manages, so each
-one has a working example to copy:
+between them the documents here use every resource type konfig manages, each one
+doing a job the fleet actually needs rather than standing alone as a sample:
 
 | resource | where | note |
 |----------|-------|------|
@@ -122,11 +121,11 @@ one has a working example to copy:
 | `sysctl` | `baseline` | kernel tuning |
 | `archive` | `observability`, `application` | a release tarball unpacked at a version |
 | `beacon` | tier profiles, `storage` | watches a service or a mount and reports an event |
-| `cron` | `backups`, on the `storage` tier | a marked crontab entry konfig owns |
-| `line_in_file` | `timekeeping` | one line in a file the distribution owns |
+| `cron` | `storage` | a marked crontab entry konfig owns, running the checked-out script |
+| `line_in_file` | `baseline` | the ntp pool line in `chrony.conf`, watched by the service |
 | `block_in_file` | `hardening` | a marked block inside `limits.conf` |
-| `git` | `storage` | a working copy kept at a revision |
-| `mount` `kernel_module` | `storage` | a real filesystem and the module it needs |
+| `git` | `storage` | the operations scripts, kept at a revision, that the cron entry runs |
+| `mount` `kernel_module` | `storage` | the share backups land on, and the module it needs |
 
 `line_in_file` and `block_in_file` exist for files konfig does not own outright.
 where konfig owns the whole file, use `file` — pointing both at one path makes the
@@ -178,10 +177,9 @@ konfig seal --value 'db-app-password'
 ```
 
 a value can also reference a secret the controlplane resolves at render time
-(`env://NAME` or `file://PATH`) rather than sealing it. the `credentials` value
-here shows both forms, with the sealed form commented beside them. the console
-displays the marker, never the plaintext. see the konfig secrets guide for
-sealing, rotation, and the external reference schemes.
+(`env://NAME` or `file://PATH`) rather than sealing it. the console displays the
+marker, never the plaintext. see the konfig secrets guide for sealing, rotation,
+and the external reference schemes.
 
 ## before you deploy
 

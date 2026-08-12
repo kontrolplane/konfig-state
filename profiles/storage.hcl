@@ -1,11 +1,10 @@
-# A storage tier: an NFS export mounted on every host that carries the
-# `role=storage` (or `role=backup`) fact.
+# The backup tier: mounts the share backups are written to, keeps a working copy
+# of the operations scripts, runs one of them nightly, and watches the share fill.
 #
-# No host in the two-node demonstration reports those facts, so this profile
-# converges nowhere — the console shows it applying to 0 agents. It is here to
-# show the resource types a storage tier needs, which are the ones a container
-# cannot exercise: a kernel module, a real mount, and a working copy checked out
-# from git.
+# No host in the two-node example reports `role=storage` or `role=backup`, so
+# this profile converges nowhere — the console shows it applying to 0 agents. It
+# is here because these are the resource types a container cannot exercise: a
+# kernel module, a real mount, and a git working copy.
 
 package "nfs-common" { ensure = "present" }
 
@@ -14,8 +13,9 @@ kernel_module "nfs" {
   require = ["package.nfs-common"]
 }
 
-mount "data" {
-  device  = "10.0.0.10:/exports/data"
+# A mount is labelled by its mount point: konfig runs `mount <device> <name>`.
+mount "/srv/backups" {
+  device  = "10.0.0.10:/exports/backups"
   fs_type = "nfs4"
   options = "rw,noatime,_netdev"
   ensure  = "mounted"
@@ -24,20 +24,36 @@ mount "data" {
 
 package "git" { ensure = "present" }
 
-# A working copy konfig keeps at a revision: handy for scripts or content that
-# lives in their own repository rather than in the config repo.
+# The scripts the backup job runs, kept at a revision rather than copied in.
 git "operations-scripts" {
-  repository = "https://github.com/kontrolplane/konfig-state.git"
+  repository = "https://github.com/kontrolplane/operations.git"
   path       = "/opt/operations"
   revision   = "main"
   require    = ["package.git"]
 }
 
-# Watches free space and reports beacon.disk_low when the mount fills past the
-# threshold. The webhook reactor in konfig.hcl listens for that event.
-beacon "data-disk-low" {
+package "cron" { ensure = "present" }
+
+service "cron" {
+  ensure  = "running"
+  require = ["package.cron"]
+}
+
+# konfig owns this entry by name and tags it with a marker comment, so it can be
+# changed or removed without touching the rest of the crontab.
+cron "nightly-backup" {
+  ensure   = "present"
+  schedule = "30 2 * * *"
+  command  = "/opt/operations/bin/backup.sh /srv/backups >> /var/log/backup.log 2>&1"
+  user     = "root"
+  require  = ["git.operations-scripts", "service.cron", "mount./srv/backups"]
+}
+
+# Watches the share the backups land on. When it passes the threshold the agent
+# emits beacon.disk_low, which the reclaim-disk and page-on-disk reactors act on.
+beacon "backups-disk-low" {
   type        = "disk"
-  mount_point = "/data"
+  mount_point = "/srv/backups"
   threshold   = 85
   interval    = 300
 }

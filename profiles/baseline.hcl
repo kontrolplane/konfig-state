@@ -19,9 +19,19 @@ file "auto-upgrades" {
 
 package "chrony" { ensure = "present" }
 
+# chrony.conf belongs to the distribution, so konfig manages the one line it
+# cares about instead of replacing the file — that is what line_in_file is for.
+line_in_file "ntp-pool" {
+  path    = "/etc/chrony/chrony.conf"
+  line    = "pool ${value.ntp_pool} iburst"
+  ensure  = "present"
+  require = ["package.chrony"]
+}
+
 service "chrony" {
   ensure  = "running"
   require = ["package.chrony"]
+  watch   = ["line_in_file.ntp-pool"]
 }
 
 file "login-banner" {
