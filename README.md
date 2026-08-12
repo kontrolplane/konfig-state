@@ -21,6 +21,13 @@ konfig git-source sync
 konfig git-source
 ```
 
+check the repository before you push it, the same parse the controlplane does on
+sync, plus module and document references:
+
+```sh
+konfig validate            # in a checkout of this repository
+```
+
 ## enrolment facts
 
 every host reports a `role` fact selecting its tier and an `environment` fact
@@ -31,6 +38,11 @@ to every host and needs no fact.
 |-----------|-------|
 | application | `role=application` and `environment=production` |
 | database | `role=database` and `environment=production` |
+| storage | `role=storage` or `role=backup` (no host in the two-node example) |
+
+optional facts a host may also report: `datacenter` (any value) pulls the local
+apt mirror, and `hostname` is reported automatically and used by the
+`weekly-apt-refresh` schedule.
 
 provide them through `KONFIG_AGENT_FACTS`, or write them to `/etc/konfig/facts`,
 one per line. use `environment=staging` on staging hosts to pull staging values.
@@ -45,7 +57,8 @@ KONFIG_AGENT_FACTS='role=application,environment=production'
 |---------|-----------|----------|
 | `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time sync, a `deploy` sudo user, sysctl hardening, timezone, a login banner. includes the `hardening` and `observability` modules. |
 | `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in), a templated config pointing at the database, a systemd service, restart on change, a service beacon |
-| `database` | `role=database` | postgresql, a systemd service, a service beacon |
+| `database` | `role=database` | postgresql, a systemd service, a service beacon. includes the `backups` module |
+| `storage` | `role=storage` or `role=backup` | an nfs mount, its kernel module, a git working copy, a disk beacon. no host in this example reports those facts, so it converges nowhere — it is here to show the resource types a container cannot exercise |
 
 each tier profile also includes the `firewall` module, which opens ssh plus that
 tier's ports with nftables.
@@ -53,7 +66,19 @@ tier's ports with nftables.
 values carry environment data exposed to documents as `value.<key>`. the `fleet`
 value sets defaults (organisation, timezone, the database host), and the
 `production` and `staging` values override tuning such as `log_level` by the
-`environment` fact.
+`environment` fact. values merge in priority order, so the highest priority that
+matches a host wins each key.
+
+selectors are not limited to `equals`. this repository uses one of each operator,
+so there is a working example of every form:
+
+| operator | where | matches |
+|----------|-------|---------|
+| `equals` | `application`, `database` profiles | the fact is exactly this value |
+| `in` | `storage` profile | the fact is one of several values |
+| `exists` | `datacentre` value | the host reports the fact at all, whatever its value |
+| `not_equals` | `non-production` value | the fact differs, including hosts that never report it |
+| `matches` | `weekly-apt-refresh` schedule | a glob against the fact (`kontrolplane-postgresql-*`), not a regular expression |
 
 requisites order work and propagate change. `require` sequences resources, so a
 service waits on its binary and config. `watch` restarts a service when a file
@@ -73,23 +98,71 @@ profiles/
   baseline.hcl
   application.hcl
   database.hcl
+  storage.hcl
 modules/
   hardening.hcl
   observability.hcl
   firewall.hcl
+  timekeeping.hcl
+  backups.hcl
 files/
   auto-upgrades.conf   # served verbatim
   motd                 # rendered with the agent's facts and value (render = true)
 ```
 
+## resource types
+
+between them the documents here use every resource type konfig manages, so each
+one has a working example to copy:
+
+| resource | where | note |
+|----------|-------|------|
+| `package` `service` `file` `command` | `baseline`, tier profiles, modules | the everyday four |
+| `user` `group` | `baseline` | the `deploy` account and its sudoers drop-in |
+| `sysctl` | `baseline` | kernel tuning |
+| `archive` | `observability`, `application` | a release tarball unpacked at a version |
+| `beacon` | tier profiles, `storage` | watches a service or a mount and reports an event |
+| `cron` | `backups` | a marked crontab entry konfig owns |
+| `line_in_file` | `timekeeping` | one line in a file the distribution owns |
+| `block_in_file` | `hardening` | a marked block inside `limits.conf` |
+| `git` | `storage` | a working copy kept at a revision |
+| `mount` `kernel_module` | `storage` | a real filesystem and the module it needs |
+
+`line_in_file` and `block_in_file` exist for files konfig does not own outright.
+where konfig owns the whole file, use `file` — pointing both at one path makes the
+two fight, and the host never converges.
+
 ## reactors, orchestrations, and schedules
 
-runtime behaviour is declared in `konfig.hcl` alongside the config. the
-`self-heal` reactor re-converges a host when a beacon reports its service down.
-the `rolling-deploy` orchestration converges the database first, then the
-application; trigger it with `konfig orchestrations run rolling-deploy`. the
-`nightly-converge` schedule re-applies desired state every night. all are
-reconciled from this repository, so removing a block removes the object.
+runtime behaviour is declared in `konfig.hcl` alongside the config, and all of it
+is reconciled from this repository, so removing a block removes the object.
+
+reactors act on fleet events, one per action kind:
+
+- `self-heal` re-converges a host when a beacon reports its service down
+  (`action = "converge"`).
+- `reclaim-disk` vacuums the journal on the host whose disk beacon fired
+  (`action = "run"`, with args).
+- `page-on-disk` posts the same event to an endpoint of your own
+  (`action = "webhook"`).
+
+orchestrations are ordered, multi-host workflows. `rolling-deploy` converges the
+database first, then the application (`konfig orchestrations run
+rolling-deploy`). `fleet-smoke-test` pings every host two at a time and keeps
+going when one does not answer (`batch` and `continue_on_failure`).
+
+schedules fire either on a cron. `nightly-converge` re-applies desired state
+every night, `weekly-rollout` runs the rolling deploy, and `weekly-apt-refresh`
+shows a schedule with a selector and a batch of its own — one database host at a
+time.
+
+## agentless hosts
+
+`edge-router-01` is declared as an `ssh_host`: a machine that cannot run an
+agent, targeted by facts like any other host and reached by the controlplane over
+ssh. `konfig run` fans out to agents and ssh hosts together. the controlplane
+only connects once `KONFIG_SSH_KEY` and `KONFIG_SSH_KNOWN_HOSTS` are set, so the
+declaration is inert until then.
 
 ## secrets
 
@@ -105,8 +178,10 @@ konfig seal --value 'db-app-password'
 ```
 
 a value can also reference a secret the controlplane resolves at render time
-(`env://NAME` or `file://PATH`) rather than sealing it. see the konfig secrets
-guide for sealing, rotation, and the external reference schemes.
+(`env://NAME` or `file://PATH`) rather than sealing it. the `credentials` value
+here shows both forms, with the sealed form commented beside them. the console
+displays the marker, never the plaintext. see the konfig secrets guide for
+sealing, rotation, and the external reference schemes.
 
 ## before you deploy
 
