@@ -46,13 +46,6 @@ profile "database" {
   include "firewall" {
     args = { ports = "22, 5432" }
   }
-
-  include "backups" {
-    args = {
-      destination    = "/var/backups/postgresql"
-      retention_days = "14"
-    }
-  }
 }
 
 # A tier the demonstration fleet has no host for: `in` matches either fact value,
@@ -65,6 +58,13 @@ profile "storage" {
     fact     = "role"
     operator = "in"
     values   = ["storage", "backup"]
+  }
+
+  include "backups" {
+    args = {
+      destination    = "/var/backups/postgresql"
+      retention_days = "14"
+    }
   }
 }
 

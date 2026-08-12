@@ -57,8 +57,8 @@ KONFIG_AGENT_FACTS='role=application,environment=production'
 |---------|-----------|----------|
 | `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time sync, a `deploy` sudo user, sysctl hardening, timezone, a login banner. includes the `hardening` and `observability` modules. |
 | `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in), a templated config pointing at the database, a systemd service, restart on change, a service beacon |
-| `database` | `role=database` | postgresql, a systemd service, a service beacon. includes the `backups` module |
-| `storage` | `role=storage` or `role=backup` | an nfs mount, its kernel module, a git working copy, a disk beacon. no host in this example reports those facts, so it converges nowhere — it is here to show the resource types a container cannot exercise |
+| `database` | `role=database` | postgresql, a systemd service, a service beacon |
+| `storage` | `role=storage` or `role=backup` | an nfs mount, its kernel module, a git working copy, a disk beacon, and the `backups` module. no host in this example reports those facts, so it converges nowhere — it is here to show the resource types a container cannot exercise, and to keep `cron` (which pulls a mail transport in behind it) off the other tiers |
 
 each tier profile also includes the `firewall` module, which opens ssh plus that
 tier's ports with nftables.
@@ -122,7 +122,7 @@ one has a working example to copy:
 | `sysctl` | `baseline` | kernel tuning |
 | `archive` | `observability`, `application` | a release tarball unpacked at a version |
 | `beacon` | tier profiles, `storage` | watches a service or a mount and reports an event |
-| `cron` | `backups` | a marked crontab entry konfig owns |
+| `cron` | `backups`, on the `storage` tier | a marked crontab entry konfig owns |
 | `line_in_file` | `timekeeping` | one line in a file the distribution owns |
 | `block_in_file` | `hardening` | a marked block inside `limits.conf` |
 | `git` | `storage` | a working copy kept at a revision |
