@@ -72,15 +72,36 @@ value "fleet" {
   data = {
     organisation               = "kontrolplane"
     environment                = "development"
-    timezone                   = "UTC"
     administrator_email        = "ops@kontrolplane.example"
     log_level                  = "info"
+  }
+}
+
+value "timing" {
+  priority = 5
+
+  data = {
+    timezone = "UTC"
+    ntp_pool = "pool.ntp.org"
+  }
+}
+
+value "application_versioning" {
+  priority = 5
+
+  data = {
     system_information_version = "1.0.0"
-    db_host                    = "kontrolplane-postgresql-01"
-    db_name                    = "kontrolplane"
-    db_app_user                = "kontrolplane"
-    db_app_password            = "kontrolplane-app-password"
-    ntp_pool                   = "pool.ntp.org"
+  }
+}
+
+value "database" {
+  priority = 5
+
+  data = {
+    db_host         = "kontrolplane-postgresql-01"
+    db_name         = "kontrolplane"
+    db_app_user     = "kontrolplane"
+    db_app_password = "kontrolplane-app-password"
   }
 }
 
