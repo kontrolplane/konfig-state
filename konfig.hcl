@@ -70,10 +70,10 @@ value "fleet" {
   priority = 0
 
   data = {
-    organisation               = "kontrolplane"
-    environment                = "development"
-    administrator_email        = "ops@kontrolplane.example"
-    log_level                  = "info"
+    organisation        = "kontrolplane"
+    environment         = "development"
+    administrator_email = "ops@kontrolplane.example"
+    log_level           = "info"
   }
 }
 
@@ -178,7 +178,7 @@ module "firewall" {
   }
 }
 
-reactor "self-heal" {
+reactor "self_heal" {
   category = "beacon"
   event    = "service_down"
   action   = "converge"
@@ -187,7 +187,7 @@ reactor "self-heal" {
 # `run` fires a function instead of a converge, with its own args: when a disk
 # beacon reports low space, rotate the journal on that host straight away. The
 # reactor targets the agent the event came from.
-reactor "reclaim-disk" {
+reactor "reclaim_disk" {
   category = "beacon"
   event    = "disk_low"
   action   = "run"
@@ -201,7 +201,7 @@ reactor "reclaim-disk" {
 # `webhook` posts the event to an endpoint of your own, for the alerting that
 # lives outside konfig. The body is the fleet event, so the receiver sees which
 # agent and which beacon.
-reactor "page-on-disk" {
+reactor "page_on_disk" {
   category    = "beacon"
   event       = "disk_low"
   action      = "webhook"
@@ -211,17 +211,17 @@ reactor "page-on-disk" {
 # Batched and fault-tolerant: ping every host a few at a time, and keep going
 # when one does not answer, so a single unreachable host does not stop the sweep.
 # Nothing schedules this one — trigger it with `konfig orchestrations run
-# fleet-smoke-test` when you want it.
-orchestration "fleet-smoke-test" {
-  step "ping-everything" {
+# fleet_smoke_test` when you want it.
+orchestration "fleet_smoke_test" {
+  step "ping_everything" {
     function            = "ping"
     batch               = "2"
     continue_on_failure = true
   }
 }
 
-orchestration "rolling-deploy" {
-  step "converge-database" {
+orchestration "rolling_deploy" {
+  step "converge_database" {
     function = "converge"
 
     requirement {
@@ -231,10 +231,10 @@ orchestration "rolling-deploy" {
     }
   }
 
-  step "converge-application" {
+  step "converge_application" {
     function = "converge"
     require = [
-      "converge-database",
+      "converge_database",
     ]
 
     requirement {
@@ -245,19 +245,19 @@ orchestration "rolling-deploy" {
   }
 }
 
-schedule "nightly-converge" {
+schedule "nightly_converge" {
   cron     = "0 3 * * *"
   function = "converge"
 }
 
-schedule "weekly-rollout" {
+schedule "weekly_rollout" {
   cron          = "0 4 * * 0"
-  orchestration = orchestration.rolling-deploy
+  orchestration = orchestration.rolling_deploy
 }
 
 # A schedule can carry a selector and a batch of its own: re-converge the
 # database tier one host at a time, so the tier is never all busy at once.
-schedule "weekly-database-converge" {
+schedule "weekly_database_converge" {
   cron     = "0 5 * * 1"
   function = "converge"
   batch    = "1"
@@ -273,7 +273,7 @@ schedule "weekly-database-converge" {
 # any other host. The controlplane reaches them over SSH, so `konfig run` fans out
 # to agents and these together. It only connects once KONFIG_SSH_KEY and
 # KONFIG_SSH_KNOWN_HOSTS are set on the controlplane.
-ssh_host "edge-router-01" {
+ssh_host "edge_router_01" {
   address = "192.0.2.10"
   user    = "konfig"
   port    = 22

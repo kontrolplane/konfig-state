@@ -2,7 +2,7 @@ package "nftables" {
   ensure = "present"
 }
 
-file "nftables-ruleset" {
+file "nftables_ruleset" {
   path = "/etc/nftables.conf"
   mode = "0644"
   require = [
@@ -41,9 +41,9 @@ service "nftables" {
   ensure = "running"
   require = [
     package.nftables,
-    file.nftables-ruleset,
+    file.nftables_ruleset,
   ]
   watch = [
-    file.nftables-ruleset,
+    file.nftables_ruleset,
   ]
 }

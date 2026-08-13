@@ -33,7 +33,7 @@ package "git" {
 }
 
 # The scripts the backup job runs, kept at a revision rather than copied in.
-git "operations-scripts" {
+git "operations_scripts" {
   repository = "https://github.com/kontrolplane/operations.git"
   path       = "/opt/operations"
   revision   = "main"
@@ -55,21 +55,21 @@ service "cron" {
 
 # konfig owns this entry by name and tags it with a marker comment, so it can be
 # changed or removed without touching the rest of the crontab.
-cron "nightly-backup" {
+cron "nightly_backup" {
   ensure   = "present"
   schedule = "30 2 * * *"
   command  = "/opt/operations/bin/backup.sh /srv/backups >> /var/log/backup.log 2>&1"
   user     = "root"
   require = [
-    git.operations-scripts,
+    git.operations_scripts,
     service.cron,
     mount["/srv/backups"],
   ]
 }
 
 # Watches the share the backups land on. When it passes the threshold the agent
-# emits beacon.disk_low, which the reclaim-disk and page-on-disk reactors act on.
-beacon "backups-disk-low" {
+# emits beacon.disk_low, which the reclaim_disk and page_on_disk reactors act on.
+beacon "backups_disk_low" {
   type        = "disk"
   mount_point = "/srv/backups"
   threshold   = 85

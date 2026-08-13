@@ -1,4 +1,4 @@
-file "sshd-hardening" {
+file "sshd_hardening" {
   path    = "/etc/ssh/sshd_config.d/10-konfig.conf"
   mode    = "0644"
   content = <<-EOT
@@ -16,16 +16,16 @@ file "sshd-hardening" {
 service "ssh" {
   ensure = "running"
   watch = [
-    file.sshd-hardening,
+    file.sshd_hardening,
   ]
 }
 
 # limits.conf belongs to the distribution, so konfig manages one marked block
 # inside it rather than the whole file. Everything between the markers is
 # rewritten on change; everything outside is left alone.
-block_in_file "deploy-limits" {
+block_in_file "deploy_limits" {
   path   = "/etc/security/limits.conf"
-  marker = "deploy-limits"
+  marker = "deploy_limits"
   ensure = "present"
   block  = <<-EOT
     deploy soft nofile ${params.nofile}

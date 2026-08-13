@@ -9,7 +9,7 @@ service "postgresql" {
   ]
 }
 
-beacon "postgresql-down" {
+beacon "postgresql_down" {
   type    = "service"
   service = "postgresql"
 }

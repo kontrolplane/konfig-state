@@ -1,14 +1,14 @@
-archive "node-exporter" {
+archive "node_exporter" {
   source  = "https://github.com/prometheus/node_exporter/releases/download/v${params.version}/node_exporter-${params.version}.linux-${arch}.tar.gz"
   path    = "/opt/node_exporter"
   creates = "/opt/node_exporter/node_exporter-${params.version}.linux-${arch}/node_exporter"
 }
 
-file "node-exporter-service" {
+file "node_exporter_service" {
   path = "/etc/systemd/system/node_exporter.service"
   mode = "0644"
   require = [
-    archive.node-exporter,
+    archive.node_exporter,
   ]
   content = <<-EOT
     [Unit]
@@ -25,19 +25,19 @@ file "node-exporter-service" {
   EOT
 }
 
-command "reload-systemd-node-exporter" {
+command "reload_systemd_node_exporter" {
   run = "systemctl daemon-reload"
   on_changes = [
-    file.node-exporter-service,
+    file.node_exporter_service,
   ]
 }
 
 service "node_exporter" {
   ensure = "running"
   require = [
-    command.reload-systemd-node-exporter,
+    command.reload_systemd_node_exporter,
   ]
   watch = [
-    file.node-exporter-service,
+    file.node_exporter_service,
   ]
 }

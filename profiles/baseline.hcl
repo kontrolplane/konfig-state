@@ -22,7 +22,7 @@ package "unattended-upgrades" {
   ensure = "present"
 }
 
-file "auto-upgrades" {
+file "auto_upgrades" {
   path = "/etc/apt/apt.conf.d/20auto-upgrades"
   mode = "0644"
   require = [
@@ -37,7 +37,7 @@ package "chrony" {
 
 # chrony.conf belongs to the distribution, so konfig manages the one line it
 # cares about instead of replacing the file — that is what line_in_file is for.
-line_in_file "ntp-pool" {
+line_in_file "ntp_pool" {
   path   = "/etc/chrony/chrony.conf"
   line   = "pool ${value.ntp_pool} iburst"
   ensure = "present"
@@ -52,11 +52,11 @@ service "chrony" {
     package.chrony,
   ]
   watch = [
-    line_in_file.ntp-pool,
+    line_in_file.ntp_pool,
   ]
 }
 
-file "login-banner" {
+file "login_banner" {
   path   = "/etc/motd"
   mode   = "0644"
   source = "konfig://motd"
@@ -82,7 +82,7 @@ user "deploy" {
   ]
 }
 
-file "deploy-sudoers" {
+file "deploy_sudoers" {
   path    = "/etc/sudoers.d/deploy"
   mode    = "0440"
   content = "%deploy ALL=(ALL) NOPASSWD:ALL\n"
@@ -107,7 +107,7 @@ sysctl "kernel.unprivileged_bpf_disabled" {
   value = "1"
 }
 
-command "set-timezone" {
-  run    = "timedatectl set-timezone ${value.timezone}"
+command "set_timezone" {
+  run    = "timedatectl set_timezone ${value.timezone}"
   unless = "test \"$(timedatectl show -p Timezone --value)\" = \"${value.timezone}\""
 }
