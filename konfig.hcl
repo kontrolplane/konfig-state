@@ -185,11 +185,11 @@ reactor "self_heal" {
 }
 
 # `run` fires a function instead of a converge, with its own args: when a disk
-# beacon reports low space, rotate the journal on that host straight away. The
-# reactor targets the agent the event came from.
+# beacon crosses its usage threshold, rotate the journal on that host straight
+# away. The reactor targets the agent the event came from.
 reactor "reclaim_disk" {
   category = "beacon"
-  event    = "disk_low"
+  event    = "disk_high"
   action   = "run"
   function = "command"
 
@@ -203,7 +203,7 @@ reactor "reclaim_disk" {
 # agent and which beacon.
 reactor "page_on_disk" {
   category    = "beacon"
-  event       = "disk_low"
+  event       = "disk_high"
   action      = "webhook"
   webhook_url = "https://hooks.example.com/konfig/disk"
 }

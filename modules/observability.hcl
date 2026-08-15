@@ -33,7 +33,8 @@ command "reload_systemd_node_exporter" {
 }
 
 service "node_exporter" {
-  ensure = "running"
+  ensure  = "running"
+  enabled = true
   require = [
     command.reload_systemd_node_exporter,
   ]

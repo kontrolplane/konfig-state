@@ -54,7 +54,7 @@ KONFIG_AGENT_FACTS='role=application,environment=production'
 | `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time sync, a `deploy` sudo user, sysctl hardening, timezone, a login banner. includes the `hardening` and `observability` modules. |
 | `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in), a templated config pointing at the database, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, a systemd service, a service beacon |
-| `storage` | `role=storage` or `role=backup` | the backup tier: an nfs share mounted where backups land, its kernel module, a working copy of the operations scripts, a nightly cron entry that runs one of them, and a disk beacon watching the share fill. no host in this example reports those facts, so it converges nowhere — these are the resource types a container cannot exercise |
+| `storage` | `role=storage` or `role=backup` | the backup tier: an nfs share mounted where backups land, its kernel module, a working copy of the operations scripts, a nightly cron entry that runs one of them, and a disk beacon watching the share fill. no host in this example reports those facts, so it converges nowhere, and these are the resource types a container cannot exercise |
 
 each tier profile also includes the `firewall` module, which opens ssh plus that
 tier's ports with nftables.
@@ -112,7 +112,7 @@ doing a job the fleet actually needs rather than standing alone as a sample:
 
 | resource | where | note |
 |----------|-------|------|
-| `package` `service` `file` `command` | `baseline`, tier profiles, modules | the everyday four |
+| `package` `service` `file` `command` | `baseline`, tier profiles, modules | the everyday four. `service` declares `enabled` so boot persistence is converged, not inferred; `package` takes an optional `version` pin (shown commented in `storage`) |
 | `user` `group` | `baseline` | the `deploy` account and its sudoers drop-in |
 | `sysctl` | `baseline` | kernel tuning |
 | `archive` | `observability`, `application` | a release tarball unpacked at a version |
@@ -124,7 +124,7 @@ doing a job the fleet actually needs rather than standing alone as a sample:
 | `mount` `kernel_module` | `storage` | the share backups land on, and the module it needs |
 
 `line_in_file` and `block_in_file` exist for files konfig does not own outright.
-where konfig owns the whole file, use `file` — pointing both at one path makes the
+where konfig owns the whole file, use `file`: pointing both at one path makes the
 two fight, and the host never converges.
 
 ## reactors, orchestrations, and schedules
@@ -134,26 +134,30 @@ is reconciled from this repository, so removing a block removes the object.
 
 reactors act on fleet events, one per action kind:
 
-- `self-heal` re-converges a host when a beacon reports its service down
+- `self_heal` re-converges a host when a beacon reports its service down
   (`action = "converge"`).
-- `reclaim-disk` vacuums the journal on the host whose disk beacon fired
+- `reclaim_disk` vacuums the journal on the host whose disk beacon fired
   (`action = "run"`, with args).
-- `page-on-disk` posts the same event to an endpoint of your own
+- `page_on_disk` posts the same event to an endpoint of your own
   (`action = "webhook"`).
 
-orchestrations are ordered, multi-host workflows. `rolling-deploy` converges the
+all three match on the events the agent actually emits (`beacon.service_down`,
+`beacon.disk_high`): a reactor whose pattern never occurs is valid config that
+simply never fires, and nothing reports that for you.
+
+orchestrations are ordered, multi-host workflows. `rolling_deploy` converges the
 database first, then the application (`konfig orchestrations run
-rolling-deploy`). `fleet-smoke-test` pings every host two at a time and keeps
+rolling_deploy`). `fleet_smoke_test` pings every host two at a time and keeps
 going when one does not answer (`batch` and `continue_on_failure`).
 
-schedules fire either on a cron. `nightly-converge` re-applies desired state
-every night, `weekly-rollout` runs the rolling deploy, and `weekly-apt-refresh`
-shows a schedule with a selector and a batch of its own — one database host at a
+schedules fire on a cron. `nightly_converge` re-applies desired state every
+night, `weekly_rollout` runs the rolling deploy, and `weekly_database_converge`
+shows a schedule with a selector and a batch of its own: one database host at a
 time.
 
 ## agentless hosts
 
-`edge-router-01` is declared as an `ssh_host`: a machine that cannot run an
+`edge_router_01` is declared as an `ssh_host`: a machine that cannot run an
 agent, targeted by facts like any other host and reached by the controlplane over
 ssh. `konfig run` fans out to agents and ssh hosts together. the controlplane
 only connects once `KONFIG_SSH_KEY` and `KONFIG_SSH_KNOWN_HOSTS` are set, so the
@@ -161,7 +165,7 @@ declaration is inert until then.
 
 ## secrets
 
-the database password ships in the `fleet` value as plaintext to keep this
+the database password ships in the `database` value as plaintext to keep this
 example runnable. for anything real, seal it: `konfig seal` encrypts a value to
 your organisation's public key and prints an `ENC[...]` string safe to commit
 inside a `value` block, and the controlplane opens it only while rendering an

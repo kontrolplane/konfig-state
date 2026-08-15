@@ -14,7 +14,8 @@ file "sshd_hardening" {
 }
 
 service "ssh" {
-  ensure = "running"
+  ensure  = "running"
+  enabled = true
   watch = [
     file.sshd_hardening,
   ]

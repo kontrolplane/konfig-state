@@ -37,8 +37,11 @@ file "nftables_ruleset" {
   EOT
 }
 
+# Enabled explicitly: a ruleset that is not loaded at boot leaves the host open
+# between the reboot and the next converge.
 service "nftables" {
-  ensure = "running"
+  ensure  = "running"
+  enabled = true
   require = [
     package.nftables,
     file.nftables_ruleset,

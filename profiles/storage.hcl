@@ -8,6 +8,13 @@
 
 package "nfs-common" {
   ensure = "present"
+
+  # A package can be pinned, and then an out-of-band upgrade is drift like any
+  # other change. Spell the version the way the host's package manager does
+  # (konfig passes it straight to apt/apk/dnf); the release suffix and a dpkg
+  # epoch are the packager's, so "1.3.4" is satisfied by "1:1.3.4-6". Left
+  # commented because a pin is only as portable as the mirror behind it.
+  # version = "1:1.3.4-6"
 }
 
 kernel_module "nfs" {
@@ -47,7 +54,8 @@ package "cron" {
 }
 
 service "cron" {
-  ensure = "running"
+  ensure  = "running"
+  enabled = true
   require = [
     package.cron,
   ]
@@ -68,8 +76,8 @@ cron "nightly_backup" {
 }
 
 # Watches the share the backups land on. When it passes the threshold the agent
-# emits beacon.disk_low, which the reclaim_disk and page_on_disk reactors act on.
-beacon "backups_disk_low" {
+# emits beacon.disk_high, which the reclaim_disk and page_on_disk reactors act on.
+beacon "backups_disk_high" {
   type        = "disk"
   mount_point = "/srv/backups"
   threshold   = 85

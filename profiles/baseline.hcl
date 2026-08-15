@@ -46,8 +46,12 @@ line_in_file "ntp_pool" {
   ]
 }
 
+# `enabled` is boot persistence, declared separately from whether the service is
+# running now: without it konfig infers `true` from ensure = "running", and with
+# it a host somebody disabled by hand is drift that the next converge corrects.
 service "chrony" {
-  ensure = "running"
+  ensure  = "running"
+  enabled = true
   require = [
     package.chrony,
   ]
@@ -108,6 +112,6 @@ sysctl "kernel.unprivileged_bpf_disabled" {
 }
 
 command "set_timezone" {
-  run    = "timedatectl set_timezone ${value.timezone}"
+  run    = "timedatectl set-timezone ${value.timezone}"
   unless = "test \"$(timedatectl show -p Timezone --value)\" = \"${value.timezone}\""
 }

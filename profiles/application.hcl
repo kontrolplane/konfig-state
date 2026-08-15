@@ -11,17 +11,17 @@ user "system-information" {
   ]
 }
 
-archive "system-information" {
+archive "system_information" {
   source  = "https://github.com/kontrolplane/system-information/releases/download/v${value.system_information_version}/system-information_v${value.system_information_version}_linux_${arch}.tar.gz"
   path    = "/opt/system-information/${value.system_information_version}"
   creates = "/opt/system-information/${value.system_information_version}/system-information"
 }
 
-file "system-information-service" {
+file "system_information_service" {
   path = "/etc/systemd/system/system-information.service"
   mode = "0644"
   require = [
-    archive.system-information,
+    archive.system_information,
     user.system-information,
   ]
   content = <<-EOT
@@ -40,24 +40,25 @@ file "system-information-service" {
   EOT
 }
 
-command "reload-systemd-system-information" {
+command "reload_systemd_system_information" {
   run = "systemctl daemon-reload"
   on_changes = [
-    file.system-information-service,
+    file.system_information_service,
   ]
 }
 
 service "system-information" {
-  ensure = "running"
+  ensure  = "running"
+  enabled = true
   require = [
-    command.reload-systemd-system-information,
+    command.reload_systemd_system_information,
   ]
   watch = [
-    file.system-information-service,
+    file.system_information_service,
   ]
 }
 
-beacon "system-information-down" {
+beacon "system_information_down" {
   type    = "service"
   service = "system-information"
 }

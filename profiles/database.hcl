@@ -3,7 +3,8 @@ package "postgresql" {
 }
 
 service "postgresql" {
-  ensure = "running"
+  ensure  = "running"
+  enabled = true
   require = [
     package.postgresql,
   ]
