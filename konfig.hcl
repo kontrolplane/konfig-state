@@ -50,6 +50,51 @@ profile "database" {
   }
 }
 
+profile "kubernetes_controlplane" {
+  priority = 10
+  document = "profiles/kubernetes-controlplane.hcl"
+
+  requirement {
+    fact     = "role"
+    operator = "equals"
+    value    = "kubernetes-controlplane"
+  }
+
+  include "kubernetes" {}
+
+  # 6443 is the api server, 10250 the kubelet the control plane scrapes and execs
+  # through, and 8472/udp the flannel vxlan overlay every node carries pod traffic
+  # over.
+  include "firewall" {
+    args = {
+      ports     = "22, 6443, 10250"
+      udp_ports = "8472"
+    }
+  }
+}
+
+profile "kubernetes_worker" {
+  priority = 10
+  document = "profiles/kubernetes-worker.hcl"
+
+  requirement {
+    fact     = "role"
+    operator = "equals"
+    value    = "kubernetes-worker"
+  }
+
+  include "kubernetes" {}
+
+  # A worker serves no api, so it opens the kubelet and the overlay and nothing
+  # else.
+  include "firewall" {
+    args = {
+      ports     = "22, 10250"
+      udp_ports = "8472"
+    }
+  }
+}
+
 # A tier the demonstration fleet has no host for: `in` matches either fact value,
 # so one profile covers a storage and a backup tier.
 profile "storage" {
@@ -102,6 +147,31 @@ value "database" {
     db_name         = "kontrolplane"
     db_app_user     = "kontrolplane"
     db_app_password = "kontrolplane-app-password"
+  }
+}
+
+# Cluster settings shared by every kubernetes node, server and worker alike.
+# `matches` is a glob against the fact (not a regular expression), so one value
+# covers role=kubernetes-controlplane and role=kubernetes-worker without naming
+# either, and a tier added later picks it up by being named the same way.
+#
+# k3s_token is the cluster token: the server writes it and every agent joins with
+# it, so it is a shared secret and belongs in `konfig seal` before this reaches a
+# real fleet, exactly like db_app_password below it. It is plaintext here for the
+# same reason — to keep the example runnable.
+value "kubernetes" {
+  priority = 5
+
+  data = {
+    k3s_version = "1.36.3"
+    k3s_server  = "kontrolplane-kubernetes-controlplane-01"
+    k3s_token   = "kontrolplane-cluster-token"
+  }
+
+  requirement {
+    fact     = "role"
+    operator = "matches"
+    value    = "kubernetes-*"
   }
 }
 
@@ -176,6 +246,18 @@ module "firewall" {
   parameter "ports" {
     default = "22"
   }
+
+  parameter "udp_ports" {
+    default = ""
+  }
+}
+
+# No parameters: what the tiers differ on (the k3s version, the server address,
+# the cluster token) is fleet-wide data that both this module and the tier
+# profiles read, so it lives in the `kubernetes` value instead. A module
+# parameter would only reach the module.
+module "kubernetes" {
+  document = "modules/kubernetes.hcl"
 }
 
 reactor "self_heal" {
@@ -241,6 +323,38 @@ orchestration "rolling_deploy" {
       fact     = "role"
       operator = "equals"
       value    = "application"
+    }
+  }
+}
+
+# The server first, then the workers one at a time. `batch` matters more here
+# than in rolling_deploy: converging a worker can restart its k3s-agent, which
+# takes the node NotReady for a few seconds, and a whole tier doing that at once
+# is an outage rather than a rollout. konfig moves the node's workload nowhere —
+# draining is the cluster's own business — so the batch is what keeps enough
+# capacity up to absorb the pods that reschedule.
+orchestration "kubernetes_rollout" {
+  step "converge_controlplane" {
+    function = "converge"
+
+    requirement {
+      fact     = "role"
+      operator = "equals"
+      value    = "kubernetes-controlplane"
+    }
+  }
+
+  step "converge_workers" {
+    function = "converge"
+    batch    = "1"
+    require = [
+      "converge_controlplane",
+    ]
+
+    requirement {
+      fact     = "role"
+      operator = "equals"
+      value    = "kubernetes-worker"
     }
   }
 }
