@@ -3,33 +3,42 @@
 # controlplane and the worker tier include it, so a server and an agent are
 # prepared identically and only their k3s role differs.
 #
-# k3s loads overlay and br_netfilter itself at runtime and would come up without
-# these declared. They are here anyway because an undeclared prerequisite is one
-# konfig cannot report on: a host where somebody blacklisted br_netfilter is
-# drift here, and invisible otherwise.
-
-kernel_module "overlay" {
-  ensure = "present"
+# overlay backs the container filesystem and br_netfilter is what puts bridged
+# traffic through iptables, which is how a Service ClusterIP reaches a pod on the
+# same node. k3s loads both itself at runtime; they are declared so a host missing
+# one is drift konfig reports rather than a cluster that half works.
+#
+# These are `command` and not `kernel_module` on purpose. konfig decides a module
+# is loaded by looking for it in /proc/modules, where a module compiled *into* the
+# kernel never appears — so on any host whose kernel has these built in (the
+# demonstration containers, and plenty of real distribution kernels) the resource
+# would run `modprobe` on every converge and fail every time, because there is no
+# .ko to load. Guarding on the capability instead of the module is both correct
+# and portable: /proc/filesystems lists overlay however it got there, and the
+# bridge-nf sysctl keys exist only once bridge netfilter is available.
+command "load_overlay" {
+  run    = "modprobe overlay"
+  unless = "grep -qw overlay /proc/filesystems"
 }
 
-kernel_module "br_netfilter" {
-  ensure = "present"
+command "load_br_netfilter" {
+  run    = "modprobe br_netfilter"
+  unless = "test -e /proc/sys/net/bridge/bridge-nf-call-iptables"
 }
 
-# Bridged traffic has to traverse iptables for a Service ClusterIP to resolve to
-# a pod on the same node. Both are set after the module that creates the sysctl
-# keys, which do not exist until br_netfilter is loaded.
+# Set after the thing that creates the keys: they do not exist until bridge
+# netfilter is available, and a sysctl write to a missing key fails.
 sysctl "net.bridge.bridge-nf-call-iptables" {
   value = "1"
   require = [
-    kernel_module.br_netfilter,
+    command.load_br_netfilter,
   ]
 }
 
 sysctl "net.bridge.bridge-nf-call-ip6tables" {
   value = "1"
   require = [
-    kernel_module.br_netfilter,
+    command.load_br_netfilter,
   ]
 }
 
