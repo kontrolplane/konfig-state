@@ -72,7 +72,7 @@ value "fleet" {
   data = {
     organisation        = "kontrolplane"
     environment         = "development"
-    administrator_email = "ops@kontrolplane.example"
+    administrator_email = "info@kontrolplane.dev"
     log_level           = "info"
   }
 }
