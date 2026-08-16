@@ -10,6 +10,10 @@ package "htop" {
   ensure = "present"
 }
 
+package "ripgrep" {
+  ensure = "present"
+}
+
 package "openssh-server" {
   ensure = "present"
 }
@@ -37,9 +41,17 @@ package "chrony" {
 
 # chrony.conf belongs to the distribution, so konfig manages the one line it
 # cares about instead of replacing the file — that is what line_in_file is for.
+#
+# `regexp` is what makes it the one line rather than one more line. The package
+# ships its own `pool 2.debian.pool.ntp.org iburst`, and a literal match does not
+# recognise it, so konfig would append a second pool line and the host would sync
+# against both. With the pattern the resource owns every pool line: the first is
+# rewritten in place and any other is dropped, so changing value.ntp_pool moves
+# the existing line instead of stacking another one under it.
 line_in_file "ntp_pool" {
   path   = "/etc/chrony/chrony.conf"
   line   = "pool ${value.ntp_pool} iburst"
+  regexp = "^pool "
   ensure = "present"
   require = [
     package.chrony,
@@ -86,10 +98,15 @@ user "deploy" {
   ]
 }
 
+# `validate` runs against the candidate file before it is moved into place, and a
+# non-zero exit fails the resource with the destination untouched. A sudoers file
+# is the reason the field exists: a syntax error in this one costs the fleet its
+# sudo, and it is written atomically either way.
 file "deploy_sudoers" {
-  path    = "/etc/sudoers.d/deploy"
-  mode    = "0440"
-  content = "%deploy ALL=(ALL) NOPASSWD:ALL\n"
+  path     = "/etc/sudoers.d/deploy"
+  mode     = "0440"
+  content  = "%deploy ALL=(ALL) NOPASSWD:ALL\n"
+  validate = "visudo -cf %s"
   require = [
     group.deploy,
   ]

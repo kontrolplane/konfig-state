@@ -94,6 +94,58 @@ value "application_versioning" {
   }
 }
 
+# Every digest the fleet verifies, in two blocks selected by the agent's own
+# `arch` fact — and deliberately only two, however many things get added to them.
+#
+# konfig merges every matching value into one flat `value` namespace, so which
+# block a key sits in changes nothing a document reads. That makes the split a
+# choice about the manifest's shape, and the shape that stays small is by arch
+# rather than by concept: naming these for what they *select on* means a new tool
+# is one line in each block, where naming them for what they *contain*
+# (`application_versioning_amd64`, `monitoring_amd64`, ...) means a new pair of
+# blocks and another five lines of requirement boilerplate every time.
+#
+# They are values rather than literals in the documents because one sha256 cannot
+# cover two architectures and both sources interpolate ${arch}: the digest has to
+# vary with the host the way the URL does. The version above stays fleet-wide and
+# unselected, so bumping it is one edit rather than two that can disagree.
+#
+# An archive with no sha256 is fetched over the network and extracted on the
+# strength of the URL alone, which is why these exist. The cost is that bumping a
+# version without updating its digest fails the archive closed — which is the
+# behaviour to want from a fleet-wide binary install. A host on an architecture
+# with no digest here fails the same way, at render, rather than converging
+# unverified.
+value "release_digests_amd64" {
+  priority = 5
+
+  data = {
+    node_exporter_sha256      = "6809dd0b3ec45fd6e992c19071d6b5253aed3ead7bf0686885a51d85c6643c66"
+    system_information_sha256 = "43921c77a689aaf250c757c5b0a5d2d90ede51bb16f229171ebd2262456f0dfe"
+  }
+
+  requirement {
+    fact     = "arch"
+    operator = "equals"
+    value    = "amd64"
+  }
+}
+
+value "release_digests_arm64" {
+  priority = 5
+
+  data = {
+    node_exporter_sha256      = "627382b9723c642411c33f48861134ebe893e70a63bcc8b3fc0619cd0bfac4be"
+    system_information_sha256 = "0db2c6f066168cbc31e440b8c32b861cb532adb42fa7b5322e73f24ded81de72"
+  }
+
+  requirement {
+    fact     = "arch"
+    operator = "equals"
+    value    = "arm64"
+  }
+}
+
 value "database" {
   priority = 5
 
@@ -266,21 +318,5 @@ schedule "weekly_database_converge" {
     fact     = "role"
     operator = "equals"
     value    = "database"
-  }
-}
-
-# Machines that cannot run an agent are declared here and targeted by facts like
-# any other host. The controlplane reaches them over SSH, so `konfig run` fans out
-# to agents and these together. It only connects once KONFIG_SSH_KEY and
-# KONFIG_SSH_KNOWN_HOSTS are set on the controlplane.
-ssh_host "edge_router_01" {
-  address = "192.0.2.10"
-  user    = "konfig"
-  port    = 22
-
-  facts = {
-    role        = "network"
-    environment = "production"
-    vendor      = "vyos"
   }
 }

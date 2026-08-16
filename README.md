@@ -65,6 +65,12 @@ value sets defaults (organisation, timezone, the database host), and the
 `environment` fact. values merge in priority order, so the highest priority that
 matches a host wins each key.
 
+a value can also select on a fact the agent reports about itself rather than one
+you enrol it with: `release_digests_amd64` and `release_digests_arm64` carry the
+`sha256` of each release tarball and are chosen by the `arch` fact, because one
+digest cannot cover two architectures and both `archive` sources interpolate
+`${arch}`.
+
 selectors are not limited to `equals`. this repository uses one of each operator,
 so there is a working example of every form:
 
@@ -112,13 +118,13 @@ doing a job the fleet actually needs rather than standing alone as a sample:
 
 | resource | where | note |
 |----------|-------|------|
-| `package` `service` `file` `command` | `baseline`, tier profiles, modules | the everyday four. `service` declares `enabled` so boot persistence is converged, not inferred; `package` takes an optional `version` pin (shown commented in `storage`) |
+| `package` `service` `file` `command` | `baseline`, tier profiles, modules | the everyday four. `service` declares `enabled` so boot persistence is converged, not inferred; `package` takes an optional `version` pin (shown commented in `storage`); the two `file`s that can lock the fleet out carry a `validate` guard |
 | `user` `group` | `baseline` | the `deploy` account and its sudoers drop-in |
 | `sysctl` | `baseline` | kernel tuning |
-| `archive` | `observability`, `application` | a release tarball unpacked at a version |
+| `archive` | `observability`, `application` | a release tarball unpacked at a version, checked against a `sha256` before it is extracted |
 | `beacon` | tier profiles, `storage` | watches a service or a mount and reports an event |
 | `cron` | `storage` | a marked crontab entry konfig owns, running the checked-out script |
-| `line_in_file` | `baseline` | the ntp pool line in `chrony.conf`, watched by the service |
+| `line_in_file` | `baseline` | the ntp pool line in `chrony.conf`, watched by the service. its `regexp` is what makes it *the* pool line: the package ships one of its own, and a literal match appends a second rather than replacing it |
 | `block_in_file` | `hardening` | a marked block inside `limits.conf` |
 | `git` | `storage` | the operations scripts, kept at a revision, that the cron entry runs |
 | `mount` `kernel_module` | `storage` | the share backups land on, and the module it needs |
@@ -157,11 +163,27 @@ time.
 
 ## agentless hosts
 
-`edge_router_01` is declared as an `ssh_host`: a machine that cannot run an
-agent, targeted by facts like any other host and reached by the controlplane over
-ssh. `konfig run` fans out to agents and ssh hosts together. the controlplane
-only connects once `KONFIG_SSH_KEY` and `KONFIG_SSH_KNOWN_HOSTS` are set, so the
-declaration is inert until then.
+every host in this fleet runs an agent, so no `ssh_host` is declared. a machine
+that cannot run one is declared with an `ssh_host` block instead: it is targeted
+by facts like any other host and reached by the controlplane over ssh, so
+`konfig run` fans out to agents and ssh hosts together, and the same profiles
+converge onto it.
+
+```hcl
+ssh_host "appliance_01" {
+  address = "192.0.2.10"
+  user    = "konfig"
+  port    = 22
+
+  facts = {
+    role        = "network"
+    environment = "production"
+  }
+}
+```
+
+the controlplane only connects once `KONFIG_SSH_KEY` and
+`KONFIG_SSH_KNOWN_HOSTS` are set, so such a declaration stays inert until then.
 
 ## secrets
 
@@ -176,10 +198,35 @@ konfig seal --value 'db-app-password'
 # ENC[...]  paste this in place of the plaintext db_app_password value
 ```
 
+sealing needs `KONFIG_MASTER_KEY` set on the controlplane: it wraps each
+organisation's sealing private key at rest, so without it secrets are simply off
+and `konfig seal` answers `501 secrets are not enabled on this controlplane`.
+generate one per deployment and keep it - lose it and every sealed value in this
+repository is unreadable.
+
+```sh
+head -c 32 /dev/urandom | base64      # KONFIG_MASTER_KEY, 32 bytes base64
+```
+
+the organisation's keypair is created the first time a sealing key is asked for,
+so there is no key to provision by hand. anyone who can log in can seal, because
+sealing only needs the public half; opening happens on the controlplane while it
+renders an agent's state, and never in the console or the CLI.
+
 a value can also reference a secret the controlplane resolves at render time
-(`env://NAME` or `file://PATH`) rather than sealing it. the console displays the
-marker, never the plaintext. see the konfig secrets guide for sealing, rotation,
-and the external reference schemes.
+rather than sealing it, for fleets whose secrets already live somewhere else.
+both schemes are closed until an operator opens them, because this repository is
+untrusted input - anyone who can open a pull request chooses what is in it:
+
+| scheme | needs | reads |
+|--------|-------|-------|
+| `env://NAME` | `SECRETS_ENV_ALLOW` listing the names a config repo may read (`APP_*` matches a prefix) | that variable in the controlplane's environment |
+| `file://PATH` | `SECRETS_FILE_ROOT` set to one directory | that file, if it resolves inside the root after symlinks |
+
+konfig's own secrets (`KONFIG_MASTER_KEY`, `JWT_SIGNING_TOKEN`, the agent tokens,
+the database url) are refused even when the allow-list would match them. an
+unresolved reference is left in place as a marker with an error in the
+controlplane log, so a broken secret reads as broken rather than as empty.
 
 ## before you deploy
 

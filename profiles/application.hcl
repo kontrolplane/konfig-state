@@ -14,6 +14,7 @@ user "system-information" {
 archive "system_information" {
   source  = "https://github.com/kontrolplane/system-information/releases/download/v${value.system_information_version}/system-information_v${value.system_information_version}_linux_${arch}.tar.gz"
   path    = "/opt/system-information/${value.system_information_version}"
+  sha256  = "${value.system_information_sha256}"
   creates = "/opt/system-information/${value.system_information_version}/system-information"
 }
 

@@ -1,6 +1,7 @@
 archive "node_exporter" {
   source  = "https://github.com/prometheus/node_exporter/releases/download/v${params.version}/node_exporter-${params.version}.linux-${arch}.tar.gz"
   path    = "/opt/node_exporter"
+  sha256  = "${value.node_exporter_sha256}"
   creates = "/opt/node_exporter/node_exporter-${params.version}.linux-${arch}/node_exporter"
 }
 

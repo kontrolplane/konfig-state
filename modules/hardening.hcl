@@ -1,7 +1,16 @@
+# `validate` checks the candidate file before it replaces the live one, and a
+# non-zero exit leaves the working config in place. This drop-in turns off
+# password authentication, so a typo that stops sshd from starting takes the
+# key-based login down with it and there is no way back in.
+#
+# `sshd -t` needs its privilege separation directory to exist and exits non-zero
+# without it, which would reject every candidate including the good ones, so the
+# guard creates it first.
 file "sshd_hardening" {
-  path    = "/etc/ssh/sshd_config.d/10-konfig.conf"
-  mode    = "0644"
-  content = <<-EOT
+  path     = "/etc/ssh/sshd_config.d/10-konfig.conf"
+  mode     = "0644"
+  validate = "mkdir -p /run/sshd && sshd -t -f %s"
+  content  = <<-EOT
     # managed by konfig
     PermitRootLogin ${params.permit_root}
     PasswordAuthentication no
