@@ -2,10 +2,6 @@ package "nftables" {
   ensure = "present"
 }
 
-# `udp_ports` defaults to empty and the rule is omitted entirely when it is, so a
-# tier that needs no udp keeps the ruleset it had. It exists for the kubernetes
-# tiers: the flannel overlay is vxlan, which is udp, and no amount of
-# established/related tracking lets a node reach a pod on another node without it.
 file "nftables_ruleset" {
   path = "/etc/nftables.conf"
   mode = "0644"
@@ -29,8 +25,7 @@ file "nftables_ruleset" {
         ct state invalid drop
         ip protocol icmp accept
         ip6 nexthdr icmpv6 accept
-        tcp dport { ${params.ports} } accept%{if params.udp_ports != ""}
-        udp dport { ${params.udp_ports} } accept%{endif}
+        tcp dport { ${params.ports} } accept
       }
       chain forward {
         type filter hook forward priority 0; policy drop;
