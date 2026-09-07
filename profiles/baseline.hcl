@@ -98,10 +98,22 @@ user "deploy" {
   ]
 }
 
+# A sudoers drop-in is dead weight on a host that has no sudo, and this package
+# is also where `visudo` comes from - so it is both what makes the file below
+# mean anything and what makes validating it possible.
+package "sudo" {
+  ensure = "present"
+}
+
 # `validate` runs against the candidate file before it is moved into place, and a
 # non-zero exit fails the resource with the destination untouched. A sudoers file
 # is the reason the field exists: a syntax error in this one costs the fleet its
 # sudo, and it is written atomically either way.
+#
+# package.sudo is a requisite for exactly that reason: `visudo` has to exist
+# before there is anything to validate with. Without it the validate command
+# exits 127, which is indistinguishable from a rejected file, so the resource
+# fails every converge and the drop-in is never written.
 file "deploy_sudoers" {
   path     = "/etc/sudoers.d/deploy"
   mode     = "0440"
@@ -109,6 +121,7 @@ file "deploy_sudoers" {
   validate = "visudo -cf %s"
   require = [
     group.deploy,
+    package.sudo,
   ]
 }
 
