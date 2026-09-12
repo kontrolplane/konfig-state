@@ -41,6 +41,12 @@ to every host and needs no fact.
 | database | `role=database` and `environment=production` |
 | monitoring | `role=monitoring` and `environment=production` |
 | storage | `role=storage` or `role=backup` (no host in the two-node example) |
+| bastion | `role=bastion` or `role=jump` (no host in the two-node example) |
+
+the `reboot_pending` overlay is the exception: it selects on `reboot_required`,
+which the agent reports about itself when `KONFIG_PATCH_FACTS_ENABLED=true` is
+set on the host, so nothing is enrolled for it and its membership changes on its
+own.
 
 provide them through `KONFIG_AGENT_FACTS`, or write them to `/etc/konfig/facts`,
 one per line. use `environment=staging` on staging hosts to pull staging values.
@@ -57,7 +63,9 @@ KONFIG_AGENT_FACTS='role=application,environment=production'
 | `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in), a templated config pointing at the database, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, a systemd service, a service beacon |
 | `monitoring` | `role=monitoring` | prometheus, loki, and grafana are the `monitoring` module: the prometheus release tarball verified against its digest and run from a `systemd_unit` with its remote-write receiver enabled, loki and grafana from grafana's apt repository, and both datasources provisioned so grafana is useful before anyone opens it. the profile document adds the fleet dashboard and a disk beacon on loki's store |
+| `bastion` | `role=bastion` or `role=jump` | the jump host tier: a second sshd drop-in that adds to the hardening module's rather than arguing with it (sshd takes the first value it is given for a keyword, so 20- can only add to 10-), a reload on change instead of a second `service` resource, fail2ban with its own jail file, and a service beacon the `self_heal` reactor acts on. the firewall include opens ssh and nothing else. no host in this example reports those facts |
 | `storage` | `role=storage` or `role=backup` | the backup tier: an nfs share mounted where backups land, its kernel module, a working copy of the operations scripts, a nightly cron entry that runs one of them, and a disk beacon watching the share fill. no host in this example reports those facts, so it converges nowhere, and these are the resource types a container cannot exercise |
+| `reboot_pending` | `reboot_required=true` | an overlay at priority 20, above the tiers: a login-prompt notice naming the host and its pending update count, and a file beacon on apt's `/var/run/reboot-required` marker. it announces and observes rather than restarting anything - when a host reboots stays an operator's decision. the only profile here selected by a fact the agent reports about itself, so its membership changes with no edit to this repository |
 
 each tier profile also includes the `firewall` module, which opens ssh plus that
 tier's ports with nftables.
@@ -105,7 +113,9 @@ profiles/
   application.hcl
   database.hcl
   monitoring.hcl
+  bastion.hcl
   storage.hcl
+  reboot_pending.hcl
 modules/
   hardening.hcl
   observability.hcl
@@ -128,7 +138,7 @@ doing a job the fleet actually needs rather than standing alone as a sample:
 | `user` `group` | `baseline` | the `deploy` account and its sudoers drop-in |
 | `sysctl` | `baseline` | kernel tuning |
 | `archive` | `observability`, `application` | a release tarball unpacked at a version, checked against a `sha256` before it is extracted |
-| `beacon` | tier profiles, `storage` | watches a service or a mount and reports an event |
+| `beacon` | tier profiles, `storage`, `reboot_pending` | watches a service, a mount, or a file and reports an event. the file beacon on `reboot_pending` fires on apt's reboot marker appearing, so the fleet says it needs restarting at the moment it does rather than at the next converge |
 | `cron` | `storage` | a marked crontab entry konfig owns, running the checked-out script |
 | `line_in_file` | `baseline` | the ntp pool line in `chrony.conf`, watched by the service. its `regexp` is what makes it *the* pool line: the package ships one of its own, and a literal match appends a second rather than replacing it |
 | `block_in_file` | `hardening` | a marked block inside `limits.conf` |

@@ -85,6 +85,29 @@ profile "monitoring" {
   }
 }
 
+# The other tier this fleet has no host for. `in` again, so one profile covers a
+# bastion and a jump host, and the firewall opens ssh and nothing else: a jump
+# host that also served something would not be a jump host.
+profile "bastion" {
+  priority = 10
+  document = "profiles/bastion.hcl"
+
+  requirement {
+    fact     = "role"
+    operator = "in"
+    values = [
+      "bastion",
+      "jump",
+    ]
+  }
+
+  include "firewall" {
+    args = {
+      ports = "22"
+    }
+  }
+}
+
 # A tier the demonstration fleet has no host for: `in` matches either fact value,
 # so one profile covers a storage and a backup tier.
 profile "storage" {
@@ -98,6 +121,26 @@ profile "storage" {
       "storage",
       "backup",
     ]
+  }
+}
+
+# An overlay rather than a tier: priority 20 puts it above whichever tier the
+# host is in, and its selector is a fact the agent reports about itself rather
+# than one an operator enrolled it with. Membership therefore changes on its own,
+# which is the point - see the profile document.
+#
+# `equals "true"` because the agent sends the fact as a string, and only when its
+# package manager could answer the question at all. A host that never reports it,
+# because the patch facts are switched off or its package manager cannot say,
+# does not match and is not silently treated as up to date.
+profile "reboot_pending" {
+  priority = 20
+  document = "profiles/reboot_pending.hcl"
+
+  requirement {
+    fact     = "reboot_required"
+    operator = "equals"
+    value    = "true"
   }
 }
 
