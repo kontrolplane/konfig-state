@@ -1,14 +1,9 @@
-# The monitoring tier: Prometheus, Loki, and Grafana are the `monitoring`
-# module, included from konfig.hcl, because that stack is a complete install
-# another fleet could take unchanged. What is left here is what belongs to
-# *this* fleet's monitoring host rather than to the stack — the dashboard that
-# describes this fleet, and the beacon watching the disk its data lands on.
+# What belongs to *this* fleet's monitoring host rather than to the stack: the
+# Prometheus/Loki/Grafana install is the `monitoring` module.
 
-# Provisioned dashboards are read from a directory at start, the same mechanism
-# as the datasources in the module. The provider is declared here rather than
-# there because the dashboards it loads are this fleet's, and a module that
-# created the directory but never filled it would be wiring with nothing behind
-# it.
+# Grafana reads provisioned dashboards from this directory at start. The provider
+# lives here rather than in the module because the dashboards it loads are this
+# fleet's.
 file "grafana_dashboard_directory" {
   path   = "/var/lib/grafana/dashboards"
   ensure = "directory"
@@ -34,9 +29,8 @@ file "grafana_dashboard_provider" {
         orgId: 1
         folder: konfig
         type: file
-        # This repository is the source of truth for the dashboard, so editing
-        # it in the browser is a change that the next converge silently undoes.
-        # Saying so here makes Grafana refuse the edit instead.
+        # This repository is the source of truth, so Grafana refuses browser
+        # edits rather than letting the next converge silently undo them.
         disableDeletion: true
         allowUiUpdates: false
         options:
@@ -44,14 +38,9 @@ file "grafana_dashboard_provider" {
   EOT
 }
 
-# Served from files/ rather than inlined: a dashboard is a large generated
-# document that an operator exports from Grafana and drops back in, and a
-# heredoc would make every such round trip a diff against escaped JSON.
-#
-# No `render = true`. Dashboard JSON is full of Grafana's own ${...} template
-# syntax, and rendering it would interpolate those as konfig variables and write
-# out a dashboard with holes in it. The datasource uids it points at are fixed by
-# the module, so there is nothing here to template anyway.
+# Served from files/ so an export from Grafana can be dropped straight back in.
+# Deliberately not rendered: dashboard JSON is full of Grafana's own ${...}
+# syntax, which konfig would interpolate away.
 file "fleet_overview_dashboard" {
   path   = "/var/lib/grafana/dashboards/fleet-overview.json"
   source = "konfig://fleet-overview.json"
@@ -63,17 +52,9 @@ file "fleet_overview_dashboard" {
   ]
 }
 
-# Loki keeps every chunk on local disk, and this tier is the one host in the
-# fleet whose disk fills because the fleet is working rather than because
-# something is wrong. The compactor in the module enforces the retention period;
-# this notices when that is not keeping up.
-#
-# /var/lib/loki rather than /: the beacon reports the filesystem the path is on,
-# so naming the directory that grows says what is being watched. When it passes
-# the threshold the agent emits beacon.disk_high, which is what makes the
-# reclaim_disk and page_on_disk reactors in konfig.hcl fire — until this tier
-# existed the only beacon emitting it was on the storage profile, which has no
-# host, so both reactors were configuration that never ran.
+# Loki keeps every chunk on local disk. The module's compactor enforces the
+# retention period; this notices when that is not keeping up, and emits the
+# beacon.disk_high the reclaim_disk and page_on_disk reactors act on.
 beacon "monitoring_disk_high" {
   type        = "disk"
   mount_point = "/var/lib/loki"

@@ -1,11 +1,6 @@
-# `validate` checks the candidate file before it replaces the live one, and a
-# non-zero exit leaves the working config in place. This drop-in turns off
-# password authentication, so a typo that stops sshd from starting takes the
-# key-based login down with it and there is no way back in.
-#
-# `sshd -t` needs its privilege separation directory to exist and exits non-zero
-# without it, which would reject every candidate including the good ones, so the
-# guard creates it first.
+# `validate` checks the candidate before it replaces the live one. This drop-in
+# turns off password authentication, so a typo that stops sshd is a host with no
+# way back in. The mkdir is there because `sshd -t` fails without /run/sshd.
 file "sshd_hardening" {
   path     = "/etc/ssh/sshd_config.d/10-konfig.conf"
   mode     = "0644"
@@ -30,9 +25,8 @@ service "ssh" {
   ]
 }
 
-# limits.conf belongs to the distribution, so konfig manages one marked block
-# inside it rather than the whole file. Everything between the markers is
-# rewritten on change; everything outside is left alone.
+# limits.conf belongs to the distribution, so konfig owns one marked block inside
+# it rather than the whole file.
 block_in_file "deploy_limits" {
   path   = "/etc/security/limits.conf"
   marker = "deploy_limits"

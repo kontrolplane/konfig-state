@@ -40,14 +40,8 @@ package "chrony" {
 }
 
 # chrony.conf belongs to the distribution, so konfig manages the one line it
-# cares about instead of replacing the file — that is what line_in_file is for.
-#
-# `regexp` is what makes it the one line rather than one more line. The package
-# ships its own `pool 2.debian.pool.ntp.org iburst`, and a literal match does not
-# recognise it, so konfig would append a second pool line and the host would sync
-# against both. With the pattern the resource owns every pool line: the first is
-# rewritten in place and any other is dropped, so changing value.ntp_pool moves
-# the existing line instead of stacking another one under it.
+# cares about. `regexp` is what makes it *the* pool line: the package ships its
+# own, and a literal match would append a second rather than replace it.
 line_in_file "ntp_pool" {
   path   = "/etc/chrony/chrony.conf"
   line   = "pool ${value.ntp_pool} iburst"
@@ -58,9 +52,8 @@ line_in_file "ntp_pool" {
   ]
 }
 
-# `enabled` is boot persistence, declared separately from whether the service is
-# running now: without it konfig infers `true` from ensure = "running", and with
-# it a host somebody disabled by hand is drift that the next converge corrects.
+# `enabled` is boot persistence, declared rather than inferred from `ensure`, so
+# a host somebody disabled by hand is drift the next converge corrects.
 service "chrony" {
   ensure  = "running"
   enabled = true
@@ -98,22 +91,13 @@ user "deploy" {
   ]
 }
 
-# A sudoers drop-in is dead weight on a host that has no sudo, and this package
-# is also where `visudo` comes from - so it is both what makes the file below
-# mean anything and what makes validating it possible.
 package "sudo" {
   ensure = "present"
 }
 
-# `validate` runs against the candidate file before it is moved into place, and a
-# non-zero exit fails the resource with the destination untouched. A sudoers file
-# is the reason the field exists: a syntax error in this one costs the fleet its
-# sudo, and it is written atomically either way.
-#
-# package.sudo is a requisite for exactly that reason: `visudo` has to exist
-# before there is anything to validate with. Without it the validate command
-# exits 127, which is indistinguishable from a rejected file, so the resource
-# fails every converge and the drop-in is never written.
+# `validate` checks the candidate before it is moved into place; a syntax error
+# here would cost the fleet its sudo. package.sudo is a requisite because without
+# `visudo` the guard exits 127 and every converge fails the resource.
 file "deploy_sudoers" {
   path     = "/etc/sudoers.d/deploy"
   mode     = "0440"

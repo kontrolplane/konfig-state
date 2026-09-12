@@ -60,11 +60,6 @@ profile "monitoring" {
     value    = "monitoring"
   }
 
-  # Prometheus, Loki, and Grafana are the whole of this tier, so the module
-  # carries them and the profile document carries only what belongs to this
-  # fleet's host. The versions are module parameters rather than values: they
-  # are one fleet-wide choice each, and nothing selects a different one per
-  # host, which is the same split the observability module's `version` uses.
   include "monitoring" {
     args = {
       prometheus_version = "3.14.0"
@@ -75,9 +70,8 @@ profile "monitoring" {
     }
   }
 
-  # The three listeners the fleet pushes to and the operator opens. Nothing else
-  # is opened: the stack collects nothing by reaching into a host, so it needs no
-  # inbound path anywhere but here.
+  # The three listeners the fleet pushes to; the stack never reaches into a host,
+  # so it needs no inbound path anywhere else.
   include "firewall" {
     args = {
       ports = "22, 3000, 3100, 9090"
@@ -85,9 +79,6 @@ profile "monitoring" {
   }
 }
 
-# The other tier this fleet has no host for. `in` again, so one profile covers a
-# bastion and a jump host, and the firewall opens ssh and nothing else: a jump
-# host that also served something would not be a jump host.
 profile "bastion" {
   priority = 10
   document = "profiles/bastion.hcl"
@@ -108,8 +99,6 @@ profile "bastion" {
   }
 }
 
-# A tier the demonstration fleet has no host for: `in` matches either fact value,
-# so one profile covers a storage and a backup tier.
 profile "storage" {
   priority = 10
   document = "profiles/storage.hcl"
@@ -124,15 +113,10 @@ profile "storage" {
   }
 }
 
-# An overlay rather than a tier: priority 20 puts it above whichever tier the
-# host is in, and its selector is a fact the agent reports about itself rather
-# than one an operator enrolled it with. Membership therefore changes on its own,
-# which is the point - see the profile document.
-#
-# `equals "true"` because the agent sends the fact as a string, and only when its
-# package manager could answer the question at all. A host that never reports it,
-# because the patch facts are switched off or its package manager cannot say,
-# does not match and is not silently treated as up to date.
+# An overlay rather than a tier: priority 20 puts it above whichever tier the host
+# is in, and it selects on a fact the agent reports about itself, so membership
+# changes with no edit here. `equals "true"` because the fact arrives as a string,
+# and a host that never reports it does not match rather than counting as current.
 profile "reboot_pending" {
   priority = 20
   document = "profiles/reboot_pending.hcl"
@@ -164,20 +148,9 @@ value "timing" {
   }
 }
 
-# `exists` matches on the fact being reported at all, whatever it says. A host in
-# a datacentre reports which one; what its value is does not matter here, only
-# that there is one, so the tier gets the local time source instead of the public
-# pool - a rack full of hosts walking out to pool.ntp.org is the thing the
-# on-site server is there to stop.
-#
-# Priority 10 against `timing`'s 5: values merge lowest first, so this overrides
-# `ntp_pool` for the hosts it matches and leaves `timezone` alone. That is the
-# whole of value precedence in one block - the key not named here is inherited,
-# not blanked.
-#
-# No host in the two-node example reports a `datacentre` fact, so nothing merges
-# this today. It is the working example of `exists` that the operator table
-# refers to.
+# `exists` matches on the fact being reported at all, whatever it says: a host in
+# a datacentre gets the local time source instead of the public pool. Priority 10
+# against `timing`'s 5 overrides `ntp_pool` and leaves `timezone` inherited.
 value "datacentre_time" {
   priority = 10
 
@@ -199,28 +172,11 @@ value "application_versioning" {
   }
 }
 
-# Every digest the fleet verifies, in two blocks selected by the agent's own
-# `arch` fact — and deliberately only two, however many things get added to them.
-#
-# konfig merges every matching value into one flat `value` namespace, so which
-# block a key sits in changes nothing a document reads. That makes the split a
-# choice about the manifest's shape, and the shape that stays small is by arch
-# rather than by concept: naming these for what they *select on* means a new tool
-# is one line in each block, where naming them for what they *contain*
-# (`application_versioning_amd64`, `monitoring_amd64`, ...) means a new pair of
-# blocks and another five lines of requirement boilerplate every time.
-#
-# They are values rather than literals in the documents because one sha256 cannot
-# cover two architectures and both sources interpolate ${arch}: the digest has to
-# vary with the host the way the URL does. The version above stays fleet-wide and
-# unselected, so bumping it is one edit rather than two that can disagree.
-#
-# An archive with no sha256 is fetched over the network and extracted on the
-# strength of the URL alone, which is why these exist. The cost is that bumping a
-# version without updating its digest fails the archive closed — which is the
-# behaviour to want from a fleet-wide binary install. A host on an architecture
-# with no digest here fails the same way, at render, rather than converging
-# unverified.
+# Split by `arch` rather than by concept: one sha256 cannot cover two
+# architectures, and naming the blocks for what they select on means a new tool is
+# one line in each instead of a new pair of blocks. An archive with no digest is
+# extracted on the strength of its URL alone; a host on an architecture missing
+# here fails at render rather than converging unverified.
 value "release_digests_amd64" {
   priority = 5
 
@@ -264,16 +220,9 @@ value "database" {
   }
 }
 
-# Where the fleet's telemetry goes. Every host reads these from the
-# observability module in the baseline, so this is the one place the monitoring
-# host is named — point it somewhere else and the whole fleet follows on its
-# next converge.
-#
-# The ports are values rather than module parameters because two modules have to
-# agree on them: the monitoring module binds the listeners and the observability
-# module writes the endpoints Alloy pushes to. A parameter would be two defaults
-# that can disagree, and the failure that produces is an agent that pushes into a
-# closed port while both halves report converged.
+# The one place the monitoring host is named. The ports are values rather than
+# module parameters because two modules have to agree on them: `monitoring` binds
+# the listeners and `observability` writes the endpoints Alloy pushes to.
 value "monitoring" {
   priority = 5
 
@@ -349,9 +298,7 @@ module "observability" {
     default = "1.8.2"
   }
 
-  # Alloy, the telemetry agent every host runs. Separate from `version` above
-  # because they are two projects on two release cadences; one parameter named
-  # `version` covering both would make a node_exporter bump a silent Alloy bump.
+  # Alloy, separate from `version` above: two projects on two release cadences.
   parameter "alloy_version" {
     default = "1.19.2-1"
   }
@@ -380,10 +327,8 @@ module "monitoring" {
     default = "13.2.1"
   }
 
-  # How long each store keeps data. Prometheus spells a duration in days and
-  # Loki in hours; these are passed through to each one's own configuration, so
-  # they are spelled the way the thing reading them expects rather than
-  # normalised here into a form neither accepts.
+  # Passed through to each store's own configuration, so they are spelled the way
+  # it expects: Prometheus in days, Loki in hours.
   parameter "metrics_retention" {
     default = "15d"
   }
@@ -399,9 +344,7 @@ reactor "self_heal" {
   action   = "converge"
 }
 
-# `run` fires a function instead of a converge, with its own args: when a disk
-# beacon crosses its usage threshold, rotate the journal on that host straight
-# away. The reactor targets the agent the event came from.
+# `run` fires a function instead of a converge, on the agent the event came from.
 reactor "reclaim_disk" {
   category = "beacon"
   event    = "disk_high"
@@ -413,9 +356,8 @@ reactor "reclaim_disk" {
   }
 }
 
-# `webhook` posts the event to an endpoint of your own, for the alerting that
-# lives outside konfig. The body is the fleet event, so the receiver sees which
-# agent and which beacon.
+# `webhook` posts the fleet event to an endpoint of your own, for alerting that
+# lives outside konfig.
 reactor "page_on_disk" {
   category    = "beacon"
   event       = "disk_high"
@@ -423,10 +365,9 @@ reactor "page_on_disk" {
   webhook_url = "https://hooks.example.com/konfig/disk"
 }
 
-# Batched and fault-tolerant: ping every host a few at a time, and keep going
-# when one does not answer, so a single unreachable host does not stop the sweep.
-# Nothing schedules this one — trigger it with `konfig orchestrations run
-# fleet_smoke_test` when you want it.
+# Nothing schedules this one: run it with `konfig orchestrations run
+# fleet_smoke_test`. `continue_on_failure` keeps one unreachable host from
+# stopping the sweep.
 orchestration "fleet_smoke_test" {
   step "ping_everything" {
     function            = "ping"
@@ -470,8 +411,8 @@ schedule "weekly_rollout" {
   orchestration = orchestration.rolling_deploy
 }
 
-# A schedule can carry a selector and a batch of its own: re-converge the
-# database tier one host at a time, so the tier is never all busy at once.
+# A schedule can carry a selector and a batch of its own: one database host at a
+# time, so the tier is never all busy at once.
 schedule "weekly_database_converge" {
   cron     = "0 5 * * 1"
   function = "converge"

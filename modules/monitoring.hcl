@@ -1,25 +1,11 @@
 # The monitoring stack: Prometheus for metrics, Loki for logs, Grafana in front
-# of both. A complete, self-contained tier another fleet could take unchanged.
-#
-# Everything here receives rather than collects. The fleet's telemetry agent is
-# the `observability` module on every host, which scrapes its own node_exporter
-# and reads its own journal, then pushes both here. That direction is the whole
-# design: a pull-based Prometheus would need a list of every host in the fleet
-# written into its scrape config, which is a second inventory to keep in step
-# with the one the controlplane already has — and it goes stale the moment a
-# host is enrolled. Pushing means this document names no host at all, and a new
-# agent appears in Grafana as soon as it converges the baseline.
-#
-# The cost is that the three listeners below are reachable from the fleet
-# network, which is why the tier's firewall args open exactly those three ports
-# and nothing else.
+# of both. Everything here receives rather than collects (the `observability`
+# module on every host pushes to it), so this document names no host at all, and
+# a new agent appears in Grafana as soon as it converges the baseline.
 
-# Prometheus publishes a real release tarball per architecture, so it installs
-# the way node_exporter does: `archive` against a digest, and a unit written
-# here. Loki and Grafana come from Grafana's apt repository instead — the
-# `observability` module declares it fleet-wide for Alloy, and pkgrepo resources
-# are applied before package resources across the whole desired state, so these
-# install from it without needing a `require` this document cannot express.
+# Prometheus ships a release tarball per architecture, so it installs the way
+# node_exporter does. Loki and Grafana come from the apt repository the
+# `observability` module declares fleet-wide.
 archive "prometheus" {
   source  = "https://github.com/prometheus/prometheus/releases/download/v${params.prometheus_version}/prometheus-${params.prometheus_version}.linux-${arch}.tar.gz"
   path    = "/opt/prometheus"
@@ -31,7 +17,6 @@ group "prometheus" {
   ensure = "present"
 }
 
-# nologin: the only thing that runs as prometheus is the unit below.
 user "prometheus" {
   ensure = "present"
   shell  = "/usr/sbin/nologin"
@@ -41,8 +26,8 @@ user "prometheus" {
   ]
 }
 
-# The TSDB. Owned by the service account rather than created by it, because
-# systemd starts the unit in a directory that has to already be writable.
+# The TSDB, owned by the service account: systemd starts the unit in a directory
+# that has to already be writable.
 file "prometheus_data_directory" {
   path   = "/var/lib/prometheus"
   ensure = "directory"
@@ -54,8 +39,7 @@ file "prometheus_data_directory" {
   ]
 }
 
-# Prometheus scrapes only itself. Every other series arrives over remote write
-# from the fleet's Alloy instances, so there are no targets to list here.
+# Prometheus scrapes only itself; every other series arrives over remote write.
 file "prometheus_configuration" {
   path  = "/etc/prometheus.yml"
   mode  = "0644"
@@ -76,16 +60,12 @@ file "prometheus_configuration" {
   EOT
 }
 
-# systemd_unit rather than the file/daemon-reload/service trio the rest of this
-# repository spells out by hand: a unit file is a systemd concept, and this
-# resource owns the reload a changed unit needs. Written that way there is no
-# reload to forget, and no window where systemd runs the old unit while the
-# report already reads converged.
+# systemd_unit rather than the file/daemon-reload/service trio elsewhere in this
+# repository: it owns the reload a changed unit needs, so there is none to forget.
 #
-# --web.enable-remote-write-receiver is what makes the push model work. It is
-# off by default, and without it every agent's remote_write gets a 404 while
-# Prometheus itself stays perfectly healthy — a fleet with no metrics and
-# nothing reporting an error.
+# --web.enable-remote-write-receiver is what makes the push model work. It is off
+# by default, and without it every agent's remote_write gets a 404 while
+# Prometheus itself stays perfectly healthy.
 systemd_unit "prometheus" {
   ensure  = "present"
   enabled = true
@@ -122,9 +102,8 @@ systemd_unit "prometheus" {
   EOT
 }
 
-# Loki from Grafana's apt repository. Its package ships the unit and the loki
-# service account; what it ships and this document replaces is the default
-# configuration, which stores chunks under /tmp.
+# The package ships the unit and the service account. What this replaces is its
+# default configuration, which stores chunks under /tmp.
 package "loki" {
   ensure  = "present"
   version = "${params.loki_version}"
@@ -160,8 +139,8 @@ file "loki_configuration" {
           chunks_directory: /var/lib/loki/chunks
           rules_directory: /var/lib/loki/rules
 
-    # v13/tsdb is the current schema. Loki refuses to start on a schema older
-    # than its store, so this is pinned rather than left to the package default.
+    # Pinned rather than left to the package default: Loki refuses to start on a
+    # schema older than its store.
     schema_config:
       configs:
         - from: 2024-01-01
@@ -176,9 +155,7 @@ file "loki_configuration" {
       retention_period: ${params.logs_retention}
       reject_old_samples: false
 
-    # Single-binary Loki keeps every chunk forever unless a compactor is told to
-    # delete. Without this the retention above is a number nothing acts on, and
-    # the disk beacon on the tier profile is what eventually notices.
+    # Without a compactor the retention above is a number nothing acts on.
     compactor:
       working_directory: /var/lib/loki/compactor
       retention_enabled: true
@@ -186,14 +163,9 @@ file "loki_configuration" {
   EOT
 }
 
-# The package creates the loki user but not its data directory, and the unit
-# runs as that user, so without this Loki starts and fails to write its first
-# chunk. path_prefix above is what points at it.
-#
-# nogroup rather than loki: the deb adds a system user with no group of its own,
-# so loki's primary group is nogroup and a directory owned by a "loki" group
-# would be one the service cannot write to - if useradd had even left a group of
-# that name to chgrp to.
+# The package creates the loki user but not its data directory, so without this
+# Loki starts and fails to write its first chunk. nogroup rather than loki: the
+# deb adds a system user with no group of its own.
 file "loki_data_directory" {
   path   = "/var/lib/loki"
   ensure = "directory"
@@ -223,13 +195,9 @@ package "grafana" {
   version = "${params.grafana_version}"
 }
 
-# Datasources as provisioning rather than clicks: Grafana reads this directory
-# at start, so the two datasources exist on a host that has never been opened.
-# `isDefault` on Prometheus is what makes a new panel query metrics without
-# picking a source first.
-#
-# 0640 root:grafana because the directory the package ships is root:grafana
-# 0750, and a file grafana cannot read is one it silently starts without.
+# Grafana reads this directory at start, so both datasources exist on a host
+# nobody has opened. 0640 root:grafana matches the directory the package ships; a
+# file grafana cannot read is one it silently starts without.
 file "grafana_datasources" {
   path  = "/etc/grafana/provisioning/datasources/konfig.yaml"
   mode  = "0640"
@@ -260,11 +228,9 @@ file "grafana_datasources" {
   EOT
 }
 
-# Grafana has no drop-in directory for grafana.ini, and rewriting the file the
-# package owns means owning every default in it forever. Its environment
-# overrides are the supported way in, and a systemd drop-in is where they can be
-# set without touching /etc/default/grafana-server, which the unit reads for
-# CONF_FILE and the paths and which an upgrade rewrites.
+# grafana.ini has no drop-in directory, and rewriting it means owning every
+# default in it forever. Environment overrides are the supported way in, set here
+# rather than in /etc/default/grafana-server, which an upgrade rewrites.
 file "grafana_server_override" {
   path = "/etc/systemd/system/grafana-server.service.d/konfig.conf"
   mode = "0644"
@@ -280,8 +246,7 @@ file "grafana_server_override" {
   EOT
 }
 
-# systemd reads units from disk once, so the drop-in above takes effect at the
-# next daemon-reload - which on an unattended host is the next reboot.
+# Without this the drop-in takes effect at the next reboot.
 command "grafana_daemon_reload" {
   run = "systemctl daemon-reload"
   on_changes = [

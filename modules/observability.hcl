@@ -44,16 +44,10 @@ service "node_exporter" {
   ]
 }
 
-# Grafana's apt repository, declared here rather than on the monitoring tier
-# because Alloy below is what every host needs from it, and the tier that also
-# installs Loki and Grafana is one host out of the fleet.
-#
-# The signing key is fetched from key_url and written armoured under
-# /etc/apt/keyrings, and the resource refreshes the index after a change, so a
-# package from this repository is installable in the same converge that declares
-# it. pkgrepo resources are ordered before package resources across the whole
-# desired state, which is what lets the monitoring module install from this one
-# without a `require` that could not cross documents anyway.
+# Declared here rather than on the monitoring tier because Alloy below is what
+# every host needs from it. pkgrepo resources are applied before package
+# resources across the whole desired state, so the monitoring module installs
+# Loki and Grafana from it without a `require` that could not cross documents.
 pkgrepo "grafana" {
   ensure      = "present"
   uri         = "https://apt.grafana.com"
@@ -63,26 +57,18 @@ pkgrepo "grafana" {
   key_url     = "https://apt.grafana.com/gpg.key"
 }
 
-# Alloy is the fleet's telemetry agent: it scrapes the node_exporter above over
-# the loopback and reads this host's journal, then pushes both to the monitoring
-# tier.
-#
-# Pushing rather than being scraped is why nothing on this host has to be
-# reachable from the monitoring host. node_exporter stays on 9100 for a local
-# scraper, the journal is read as a file, and the only traffic that leaves is
-# outbound to two endpoints - so the firewall module's port list per tier does
-# not grow by one for every telemetry source added later.
+# The fleet's telemetry agent: scrapes the node_exporter above over the loopback,
+# reads this host's journal, and pushes both to the monitoring tier. Pushing is
+# why nothing here has to be reachable from the monitoring host, and why a tier's
+# port list does not grow with every telemetry source added later.
 package "alloy" {
   ensure  = "present"
   version = "${params.alloy_version}"
 }
 
-# Alloy runs as its own unprivileged user and the journal is root:systemd-journal
-# 2640, so without this it starts cleanly and ships no logs at all. adm covers
-# /var/log for a host whose journal is still forwarded to syslog.
-#
-# Guarded with `unless` rather than `creates`: group membership is the state to
-# converge, and it is what an operator removing the account by hand would undo.
+# Without this Alloy starts cleanly and ships no logs at all: the journal is
+# root:systemd-journal 2640 and it runs unprivileged. adm covers /var/log on a
+# host still forwarding to syslog. `unless`, because membership is the state.
 command "alloy_journal_access" {
   run    = "usermod --append --groups systemd-journal,adm alloy"
   unless = "id -nG alloy | grep -qw systemd-journal"
@@ -92,9 +78,7 @@ command "alloy_journal_access" {
 }
 
 # The endpoints come from the `monitoring` value rather than a parameter: which
-# host receives the fleet's telemetry is one fleet-wide fact, and a value is
-# what every document already reads it from. Nothing here names a tier, so this
-# module converges the same on a host that happens to be the monitoring host.
+# host receives the fleet's telemetry is one fleet-wide fact.
 file "alloy_configuration" {
   path  = "/etc/alloy/config.alloy"
   mode  = "0644"
@@ -122,16 +106,10 @@ file "alloy_configuration" {
       }
     }
 
-    // The unit name is the label that makes a journal searchable per service;
-    // without this rule every entry arrives carrying only the host.
-    //
-    // `job` is set here rather than in the `labels` block below, and that is not
-    // a style choice: loki.source.journal stamps its own component id as `job`
-    // after the static labels are applied, so a job set there arrives as
-    // "loki.source.journal.fleet". Relabel rules run last and are the only stage
-    // that wins. Getting this wrong is silent - every service stays healthy,
-    // every line reaches Loki, and only a query for job="systemd-journal"
-    // returns nothing.
+    // `job` is set here and not in the `labels` block below:
+    // loki.source.journal stamps its own component id as `job` after the static
+    // labels are applied, and relabel rules are the only stage that wins. Getting
+    // it wrong is silent: every line still reaches Loki under the wrong job.
     loki.relabel "journal" {
       forward_to = []
 
