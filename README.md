@@ -5,9 +5,9 @@ request, merge. the konfig controlplane reconciles every agent to match this
 repository on each sync, and anything removed from `konfig.hcl` is removed from
 the fleet.
 
-a reference example for a small platform: one application node and a netbox
-node backed by a postgresql node, over a hardened baseline. targets a debian or
-ubuntu fleet using apt and systemd.
+a reference example for a small platform: one application node backed by a
+postgresql node, over a hardened baseline. targets a debian or ubuntu fleet
+using apt and systemd.
 
 ## deploy
 
@@ -38,7 +38,6 @@ to every host and needs no fact.
 |-----------|-------|
 | application | `role=application` and `environment=production` |
 | database | `role=database` and `environment=production` |
-| netbox | `role=netbox` and `environment=production` |
 | storage | `role=storage` or `role=backup` (no host in the two-node example) |
 
 provide them through `KONFIG_AGENT_FACTS`, or write them to `/etc/konfig/facts`,
@@ -55,7 +54,6 @@ KONFIG_AGENT_FACTS='role=application,environment=production'
 | `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time sync, a `deploy` sudo user, sysctl hardening, timezone, a login banner. includes the `hardening` and `observability` modules. |
 | `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in), a templated config pointing at the database, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, a systemd service, a service beacon |
-| `netbox` | `role=netbox` | netbox itself is the `netbox` module: redis, the release tarball verified against its digest, a generated `SECRET_KEY` the repository never sees, a configuration pointing at the database tier, the wsgi service and its queue worker as `systemd_unit`s, a nightly housekeeping entry, and a beacon on each unit. the profile document adds the logrotate entry for what that cron writes |
 | `storage` | `role=storage` or `role=backup` | the backup tier: an nfs share mounted where backups land, its kernel module, a working copy of the operations scripts, a nightly cron entry that runs one of them, and a disk beacon watching the share fill. no host in this example reports those facts, so it converges nowhere, and these are the resource types a container cannot exercise |
 
 each tier profile also includes the `firewall` module, which opens ssh plus that
@@ -103,13 +101,11 @@ profiles/
   baseline.hcl
   application.hcl
   database.hcl
-  netbox.hcl
   storage.hcl
 modules/
   hardening.hcl
   observability.hcl
   firewall.hcl
-  netbox.hcl
 files/
   auto-upgrades.conf   # served verbatim
   motd                 # rendered with the agent's facts and value (render = true)
@@ -118,8 +114,8 @@ files/
 ## resource types
 
 between them the documents here use every resource type konfig manages except
-`pkgrepo`, each one doing a job the fleet actually needs rather than standing
-alone as a sample:
+`pkgrepo` and `systemd_unit`, each one doing a job the fleet actually needs
+rather than standing alone as a sample:
 
 | resource | where | note |
 |----------|-------|------|
@@ -132,7 +128,6 @@ alone as a sample:
 | `line_in_file` | `baseline` | the ntp pool line in `chrony.conf`, watched by the service. its `regexp` is what makes it *the* pool line: the package ships one of its own, and a literal match appends a second rather than replacing it |
 | `block_in_file` | `hardening` | a marked block inside `limits.conf` |
 | `git` | `storage` | the operations scripts, kept at a revision, that the cron entry runs |
-| `systemd_unit` | `netbox` module | the wsgi service and its queue worker. it owns the daemon-reload a changed unit needs, which the `file` + `command` + `service` trio elsewhere in this repository leaves to the author |
 | `mount` `kernel_module` | `storage` | the share backups land on, and the module it needs |
 
 `line_in_file` and `block_in_file` exist for files konfig does not own outright.
@@ -236,23 +231,12 @@ controlplane log, so a broken secret reads as broken rather than as empty.
 
 ## before you deploy
 
-the netbox tier needs a database that this repository does not create. the
-`database` profile installs postgresql and starts it, and nothing more: no
-`listen_addresses`, no `pg_hba.conf` entry, and no roles. that is fine for the
-application tier, whose traefik/whoami stand-in never connects, but netbox does
-connect, and it fails at its upgrade step until the database tier provides:
-
-```sh
-# on the database host, once
-su - postgres -c "psql -c \"CREATE ROLE kontrolplane LOGIN PASSWORD 'kontrolplane-app-password'\""
-su - postgres -c "psql -c 'CREATE DATABASE netbox OWNER kontrolplane'"
-```
-
-plus a `listen_addresses` that is not `localhost` and a `pg_hba.conf` line
-admitting the netbox host. converging that from here means opening postgresql to
-the network, which is a decision for whoever owns the database tier rather than
-a default this example should ship, so it is written down here instead of
-declared in `profiles/database.hcl`.
+the `database` profile installs postgresql and starts it, and nothing more: no
+`listen_addresses`, no `pg_hba.conf` entry, and no roles. nothing in this example
+connects to it over the network — the application tier's traefik/whoami stand-in
+never does — so a tier you add that does connect needs those provided first, and
+opening postgresql to the network is a decision for whoever owns the database
+tier rather than a default this example ships.
 
 replace the placeholder ssh key in `profiles/baseline.hcl` (`authorized_keys`)
 with your team's real public keys, and review the sudoers drop-in in the same
