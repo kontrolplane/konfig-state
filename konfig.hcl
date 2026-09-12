@@ -50,6 +50,41 @@ profile "database" {
   }
 }
 
+profile "monitoring" {
+  priority = 10
+  document = "profiles/monitoring.hcl"
+
+  requirement {
+    fact     = "role"
+    operator = "equals"
+    value    = "monitoring"
+  }
+
+  # Prometheus, Loki, and Grafana are the whole of this tier, so the module
+  # carries them and the profile document carries only what belongs to this
+  # fleet's host. The versions are module parameters rather than values: they
+  # are one fleet-wide choice each, and nothing selects a different one per
+  # host, which is the same split the observability module's `version` uses.
+  include "monitoring" {
+    args = {
+      prometheus_version = "3.14.0"
+      loki_version       = "3.7.7"
+      grafana_version    = "13.2.1"
+      metrics_retention  = "15d"
+      logs_retention     = "168h"
+    }
+  }
+
+  # The three listeners the fleet pushes to and the operator opens. Nothing else
+  # is opened: the stack collects nothing by reaching into a host, so it needs no
+  # inbound path anywhere but here.
+  include "firewall" {
+    args = {
+      ports = "22, 3000, 3100, 9090"
+    }
+  }
+}
+
 # A tier the demonstration fleet has no host for: `in` matches either fact value,
 # so one profile covers a storage and a backup tier.
 profile "storage" {
@@ -122,6 +157,7 @@ value "release_digests_amd64" {
   data = {
     node_exporter_sha256      = "6809dd0b3ec45fd6e992c19071d6b5253aed3ead7bf0686885a51d85c6643c66"
     system_information_sha256 = "43921c77a689aaf250c757c5b0a5d2d90ede51bb16f229171ebd2262456f0dfe"
+    prometheus_sha256         = "f665c6da19eb7ba399c915d30c7d9793c9b417bf8a749b504bc470678631478d"
   }
 
   requirement {
@@ -137,6 +173,7 @@ value "release_digests_arm64" {
   data = {
     node_exporter_sha256      = "627382b9723c642411c33f48861134ebe893e70a63bcc8b3fc0619cd0bfac4be"
     system_information_sha256 = "0db2c6f066168cbc31e440b8c32b861cb532adb42fa7b5322e73f24ded81de72"
+    prometheus_sha256         = "077f3781ab7245dc04c9a3c9b78ba120fc8e41aa0dc97489b0af67247e50ba83"
   }
 
   requirement {
@@ -154,6 +191,27 @@ value "database" {
     db_name         = "kontrolplane"
     db_app_user     = "kontrolplane"
     db_app_password = "kontrolplane-app-password"
+  }
+}
+
+# Where the fleet's telemetry goes. Every host reads these from the
+# observability module in the baseline, so this is the one place the monitoring
+# host is named — point it somewhere else and the whole fleet follows on its
+# next converge.
+#
+# The ports are values rather than module parameters because two modules have to
+# agree on them: the monitoring module binds the listeners and the observability
+# module writes the endpoints Alloy pushes to. A parameter would be two defaults
+# that can disagree, and the failure that produces is an agent that pushes into a
+# closed port while both halves report converged.
+value "monitoring" {
+  priority = 5
+
+  data = {
+    monitoring_host = "kontrolplane-monitoring-01"
+    prometheus_port = "9090"
+    loki_port       = "3100"
+    grafana_port    = "3000"
   }
 }
 
@@ -220,6 +278,13 @@ module "observability" {
   parameter "version" {
     default = "1.8.2"
   }
+
+  # Alloy, the telemetry agent every host runs. Separate from `version` above
+  # because they are two projects on two release cadences; one parameter named
+  # `version` covering both would make a node_exporter bump a silent Alloy bump.
+  parameter "alloy_version" {
+    default = "1.19.2-1"
+  }
 }
 
 module "firewall" {
@@ -227,6 +292,34 @@ module "firewall" {
 
   parameter "ports" {
     default = "22"
+  }
+}
+
+module "monitoring" {
+  document = "modules/monitoring.hcl"
+
+  parameter "prometheus_version" {
+    default = "3.14.0"
+  }
+
+  parameter "loki_version" {
+    default = "3.7.7"
+  }
+
+  parameter "grafana_version" {
+    default = "13.2.1"
+  }
+
+  # How long each store keeps data. Prometheus spells a duration in days and
+  # Loki in hours; these are passed through to each one's own configuration, so
+  # they are spelled the way the thing reading them expects rather than
+  # normalised here into a form neither accepts.
+  parameter "metrics_retention" {
+    default = "15d"
+  }
+
+  parameter "logs_retention" {
+    default = "168h"
   }
 }
 

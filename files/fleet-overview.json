@@ -1,0 +1,105 @@
+{
+  "uid": "konfig-fleet-overview",
+  "title": "fleet overview",
+  "tags": ["konfig"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "editable": false,
+  "refresh": "30s",
+  "time": { "from": "now-6h", "to": "now" },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "hosts reporting",
+      "description": "Alloy scrapes node_exporter over the loopback and remote-writes the result, so a host that stops reporting is one whose agent is down, not one the network cannot reach.",
+      "datasource": { "type": "prometheus", "uid": "konfig-prometheus" },
+      "gridPos": { "h": 4, "w": 6, "x": 0, "y": 0 },
+      "targets": [
+        { "refId": "A", "expr": "count(up{job=\"node\"} == 1)", "legendFormat": "up" }
+      ],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value" }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "cpu busy",
+      "datasource": { "type": "prometheus", "uid": "konfig-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 4 },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "max": 100 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 - (avg by (instance) (rate(node_cpu_seconds_total{mode=\"idle\"}[5m])) * 100)",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "memory used",
+      "datasource": { "type": "prometheus", "uid": "konfig-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 4 },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "max": 100 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes)",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "root filesystem used",
+      "description": "The same measurement the disk beacons act on: at the threshold set on a tier profile the agent emits beacon.disk_high, and the reclaim_disk and page_on_disk reactors fire.",
+      "datasource": { "type": "prometheus", "uid": "konfig-prometheus" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 12 },
+      "fieldConfig": {
+        "defaults": { "unit": "percent", "min": 0, "max": 100 },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 - (node_filesystem_avail_bytes{mountpoint=\"/\"} / node_filesystem_size_bytes{mountpoint=\"/\"} * 100)",
+          "legendFormat": "{{instance}}"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "log volume by unit",
+      "datasource": { "type": "loki", "uid": "konfig-loki" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 12 },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (unit) (count_over_time({job=\"systemd-journal\"}[5m]))",
+          "legendFormat": "{{unit}}"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "konfig-agent journal",
+      "description": "The converge log for every host in the fleet, which is the thing an operator actually opens this stack to read.",
+      "datasource": { "type": "loki", "uid": "konfig-loki" },
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 20 },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
+      "targets": [
+        { "refId": "A", "expr": "{job=\"systemd-journal\", unit=\"konfig-agent.service\"}" }
+      ]
+    }
+  ]
+}

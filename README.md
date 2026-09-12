@@ -6,8 +6,9 @@ repository on each sync, and anything removed from `konfig.hcl` is removed from
 the fleet.
 
 a reference example for a small platform: one application node backed by a
-postgresql node, over a hardened baseline. targets a debian or ubuntu fleet
-using apt and systemd.
+postgresql node, with a monitoring node collecting metrics and logs from both,
+over a hardened baseline. targets a debian or ubuntu fleet using apt and
+systemd.
 
 ## deploy
 
@@ -38,6 +39,7 @@ to every host and needs no fact.
 |-----------|-------|
 | application | `role=application` and `environment=production` |
 | database | `role=database` and `environment=production` |
+| monitoring | `role=monitoring` and `environment=production` |
 | storage | `role=storage` or `role=backup` (no host in the two-node example) |
 
 provide them through `KONFIG_AGENT_FACTS`, or write them to `/etc/konfig/facts`,
@@ -54,6 +56,7 @@ KONFIG_AGENT_FACTS='role=application,environment=production'
 | `baseline` | every host | base packages, `ca-certificates`, automatic security updates, time sync, a `deploy` sudo user, sysctl hardening, timezone, a login banner. includes the `hardening` and `observability` modules. |
 | `application` | `role=application` | the application release binary (traefik/whoami as a runnable stand-in), a templated config pointing at the database, a systemd service, restart on change, a service beacon |
 | `database` | `role=database` | postgresql, a systemd service, a service beacon |
+| `monitoring` | `role=monitoring` | prometheus, loki, and grafana are the `monitoring` module: the prometheus release tarball verified against its digest and run from a `systemd_unit` with its remote-write receiver enabled, loki and grafana from grafana's apt repository, and both datasources provisioned so grafana is useful before anyone opens it. the profile document adds the fleet dashboard and a disk beacon on loki's store |
 | `storage` | `role=storage` or `role=backup` | the backup tier: an nfs share mounted where backups land, its kernel module, a working copy of the operations scripts, a nightly cron entry that runs one of them, and a disk beacon watching the share fill. no host in this example reports those facts, so it converges nowhere, and these are the resource types a container cannot exercise |
 
 each tier profile also includes the `firewall` module, which opens ssh plus that
@@ -101,21 +104,23 @@ profiles/
   baseline.hcl
   application.hcl
   database.hcl
+  monitoring.hcl
   storage.hcl
 modules/
   hardening.hcl
   observability.hcl
   firewall.hcl
+  monitoring.hcl
 files/
   auto-upgrades.conf   # served verbatim
   motd                 # rendered with the agent's facts and value (render = true)
+  fleet-overview.json  # the grafana dashboard, served as-is (no render)
 ```
 
 ## resource types
 
-between them the documents here use every resource type konfig manages except
-`pkgrepo` and `systemd_unit`, each one doing a job the fleet actually needs
-rather than standing alone as a sample:
+between them the documents here use every resource type konfig manages, each one
+doing a job the fleet actually needs rather than standing alone as a sample:
 
 | resource | where | note |
 |----------|-------|------|
@@ -128,11 +133,48 @@ rather than standing alone as a sample:
 | `line_in_file` | `baseline` | the ntp pool line in `chrony.conf`, watched by the service. its `regexp` is what makes it *the* pool line: the package ships one of its own, and a literal match appends a second rather than replacing it |
 | `block_in_file` | `hardening` | a marked block inside `limits.conf` |
 | `git` | `storage` | the operations scripts, kept at a revision, that the cron entry runs |
+| `systemd_unit` | `monitoring` module | prometheus, which ships a tarball and no unit. it owns the daemon-reload a changed unit needs, which the `file` + `command` + `service` trio elsewhere in this repository leaves to the author |
+| `pkgrepo` | `observability` module | grafana's apt repository, with its signing key fetched and the index refreshed, so `alloy` on every host and `loki`/`grafana` on the monitoring tier install from it |
 | `mount` `kernel_module` | `storage` | the share backups land on, and the module it needs |
 
 `line_in_file` and `block_in_file` exist for files konfig does not own outright.
 where konfig owns the whole file, use `file`: pointing both at one path makes the
 two fight, and the host never converges.
+
+## telemetry
+
+every host runs two things from the `observability` module in the baseline:
+node_exporter, and grafana alloy. alloy scrapes node_exporter over the loopback
+and reads the host's journal, then pushes both to the monitoring tier -
+`remote_write` to prometheus and `/loki/api/v1/push` to loki.
+
+that direction is the point. a pull-based prometheus needs a list of every host
+written into its scrape config, which is a second inventory to keep in step with
+the one the controlplane already has, and it is stale the moment a host is
+enrolled. pushing means `modules/monitoring.hcl` names no host at all, nothing on
+an application or database host has to be reachable from the monitoring host, and
+a new agent appears in grafana as soon as it converges the baseline.
+
+the monitoring host is named once, in the `monitoring` value:
+
+| key | used by |
+|-----|---------|
+| `monitoring_host` | the endpoints alloy pushes to, on every host |
+| `prometheus_port` `loki_port` | the listener the monitoring tier binds, and the endpoint alloy pushes to |
+| `grafana_port` | grafana's listener |
+
+the ports are values rather than module parameters because two modules have to
+agree on them: `monitoring` binds the listeners and `observability` writes the
+endpoints. a parameter would be two defaults that can disagree, and the failure
+that produces is an agent pushing into a closed port while both halves report
+converged.
+
+grafana's datasources and the `fleet overview` dashboard are provisioned from
+this repository, so a freshly converged host has both without anyone opening it.
+the dashboard is `files/fleet-overview.json`, served with `source =
+"konfig://fleet-overview.json"` and deliberately *not* rendered: dashboard json
+is full of grafana's own `${...}` syntax, and rendering it would interpolate
+those as konfig variables.
 
 ## reactors, orchestrations, and schedules
 
@@ -151,6 +193,11 @@ reactors act on fleet events, one per action kind:
 all three match on the events the agent actually emits (`beacon.service_down`,
 `beacon.disk_high`): a reactor whose pattern never occurs is valid config that
 simply never fires, and nothing reports that for you.
+
+the monitoring tier is what made two of those reactors live. `beacon.disk_high`
+was declared only on the `storage` profile, which no host reports facts for, so
+`reclaim_disk` and `page_on_disk` were configuration that never fired. the disk
+beacon on loki's store in `profiles/monitoring.hcl` is a real host emitting it.
 
 orchestrations are ordered, multi-host workflows. `rolling_deploy` converges the
 database first, then the application (`konfig orchestrations run
@@ -237,6 +284,12 @@ connects to it over the network — the application tier's traefik/whoami stand-
 never does — so a tier you add that does connect needs those provided first, and
 opening postgresql to the network is a decision for whoever owns the database
 tier rather than a default this example ships.
+
+grafana's initial credentials are the package default, `admin` / `admin`, and it
+prompts for a new password at first sign-in. this repository does not set one:
+`GF_SECURITY_ADMIN_PASSWORD` in the systemd drop-in would put it in the process
+environment where every user on the host can read it from `/proc`. seal a value
+and provision it properly, or change it in the browser once.
 
 replace the placeholder ssh key in `profiles/baseline.hcl` (`authorized_keys`)
 with your team's real public keys, and review the sudoers drop-in in the same
