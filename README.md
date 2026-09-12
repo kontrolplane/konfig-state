@@ -82,16 +82,17 @@ you enrol it with: `release_digests_amd64` and `release_digests_arm64` carry the
 digest cannot cover two architectures and both `archive` sources interpolate
 `${arch}`.
 
-selectors are not limited to `equals`. this repository uses one of each operator,
-so there is a working example of every form:
+selectors are not limited to `equals`. this repository uses three of the five
+operators, so the forms you reach for first have a working example:
 
 | operator | where | matches |
 |----------|-------|---------|
 | `equals` | `application` and `database` profiles, `production`/`staging` values | the fact is exactly this value |
 | `in` | `storage` profile | the fact is one of several values, so one profile covers a storage and a backup tier |
-| `exists` | `datacentre-time` value | the host reports the fact at all, whatever its value |
+| `exists` | `datacentre_time` value | the host reports the fact at all, whatever its value. a host in a datacentre gets the local time source over the public pool, and which datacentre it names does not matter. no host in this example reports the fact |
 
-`not_equals` and `matches` (a glob, not a regular expression) round out the set;
+`not_equals` and `matches` (a glob, not a regular expression) are the two this
+repository has no use for yet;
 see the [configuration reference](https://github.com/kontrolplane/konfig/blob/main/docs/profiles-values-modules.md).
 
 requisites order work and propagate change. `require` sequences resources, so a

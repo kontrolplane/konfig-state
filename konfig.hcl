@@ -164,6 +164,33 @@ value "timing" {
   }
 }
 
+# `exists` matches on the fact being reported at all, whatever it says. A host in
+# a datacentre reports which one; what its value is does not matter here, only
+# that there is one, so the tier gets the local time source instead of the public
+# pool - a rack full of hosts walking out to pool.ntp.org is the thing the
+# on-site server is there to stop.
+#
+# Priority 10 against `timing`'s 5: values merge lowest first, so this overrides
+# `ntp_pool` for the hosts it matches and leaves `timezone` alone. That is the
+# whole of value precedence in one block - the key not named here is inherited,
+# not blanked.
+#
+# No host in the two-node example reports a `datacentre` fact, so nothing merges
+# this today. It is the working example of `exists` that the operator table
+# refers to.
+value "datacentre_time" {
+  priority = 10
+
+  data = {
+    ntp_pool = "ntp.datacentre.internal"
+  }
+
+  requirement {
+    fact     = "datacentre"
+    operator = "exists"
+  }
+}
+
 value "application_versioning" {
   priority = 5
 
