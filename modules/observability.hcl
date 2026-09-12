@@ -124,6 +124,14 @@ file "alloy_configuration" {
 
     // The unit name is the label that makes a journal searchable per service;
     // without this rule every entry arrives carrying only the host.
+    //
+    // `job` is set here rather than in the `labels` block below, and that is not
+    // a style choice: loki.source.journal stamps its own component id as `job`
+    // after the static labels are applied, so a job set there arrives as
+    // "loki.source.journal.fleet". Relabel rules run last and are the only stage
+    // that wins. Getting this wrong is silent - every service stays healthy,
+    // every line reaches Loki, and only a query for job="systemd-journal"
+    // returns nothing.
     loki.relabel "journal" {
       forward_to = []
 
@@ -131,13 +139,17 @@ file "alloy_configuration" {
         source_labels = ["__journal__systemd_unit"]
         target_label  = "unit"
       }
+
+      rule {
+        target_label = "job"
+        replacement  = "systemd-journal"
+      }
     }
 
     loki.source.journal "fleet" {
       forward_to    = [loki.write.fleet.receiver]
       relabel_rules = loki.relabel.journal.rules
       labels        = {
-        job         = "systemd-journal",
         host        = "${hostname}",
         environment = "${value.environment}",
       }

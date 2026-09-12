@@ -186,15 +186,20 @@ file "loki_configuration" {
   EOT
 }
 
-# The package creates this as the loki user's home; declaring it makes the
-# ownership converged rather than inherited from whatever the postinst did, and
-# gives the compactor a parent it can create its working directory under.
+# The package creates the loki user but not its data directory, and the unit
+# runs as that user, so without this Loki starts and fails to write its first
+# chunk. path_prefix above is what points at it.
+#
+# nogroup rather than loki: the deb adds a system user with no group of its own,
+# so loki's primary group is nogroup and a directory owned by a "loki" group
+# would be one the service cannot write to - if useradd had even left a group of
+# that name to chgrp to.
 file "loki_data_directory" {
   path   = "/var/lib/loki"
   ensure = "directory"
   mode   = "0750"
   owner  = "loki"
-  group  = "loki"
+  group  = "nogroup"
   require = [
     package.loki,
   ]
