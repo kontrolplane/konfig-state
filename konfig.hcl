@@ -50,6 +50,39 @@ profile "database" {
   }
 }
 
+profile "netbox" {
+  priority = 10
+  document = "profiles/netbox.hcl"
+
+  requirement {
+    fact     = "role"
+    operator = "equals"
+    value    = "netbox"
+  }
+
+  # NetBox is the whole of this tier, so the module carries it and the profile
+  # document carries only what belongs to this fleet's host. `version` is a
+  # module parameter while the digest below is a value, the same split the
+  # observability module uses: the version is one fleet-wide choice, and the
+  # digest has to live where a requirement can select it.
+  include "netbox" {
+    args = {
+      version = "4.6.10"
+      port    = "8001"
+      workers = "3"
+    }
+  }
+
+  # 8001 rather than 8080: nothing forces the choice on a per-host tier, but
+  # keeping the two application ports distinct means a future host that runs
+  # both tiers does not need this reconciled first.
+  include "firewall" {
+    args = {
+      ports = "22, 8001"
+    }
+  }
+}
+
 # A tier the demonstration fleet has no host for: `in` matches either fact value,
 # so one profile covers a storage and a backup tier.
 profile "storage" {
@@ -157,6 +190,23 @@ value "database" {
   }
 }
 
+# NetBox ships no built artifact, only GitHub's generated source tarball, so the
+# digest is what makes the download trustworthy.
+#
+# It sits here rather than in the two arch-selected blocks above because NetBox
+# is pure Python: one tarball serves every architecture and its `source`
+# interpolates no `${arch}`. Those blocks exist because one digest cannot cover
+# two architectures; this one can, so splitting it would be two lines that can
+# disagree in place of one that cannot.
+value "netbox" {
+  priority = 5
+
+  data = {
+    netbox_db_name = "netbox"
+    netbox_sha256  = "b619f7eca409dc94707faf7b9c38e1dc9c476b7c88c312f91b66182124d997e4"
+  }
+}
+
 value "production" {
   priority = 10
 
@@ -227,6 +277,25 @@ module "firewall" {
 
   parameter "ports" {
     default = "22"
+  }
+}
+
+module "netbox" {
+  document = "modules/netbox.hcl"
+
+  parameter "version" {
+    default = "4.6.10"
+  }
+
+  parameter "port" {
+    default = "8001"
+  }
+
+  # gunicorn workers. Upstream's rule of thumb is one per core plus one; three
+  # suits the two-core hosts this fleet runs on and is small enough that the
+  # default does not overcommit a smaller one.
+  parameter "workers" {
+    default = "3"
   }
 }
 
