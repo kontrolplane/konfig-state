@@ -9,6 +9,8 @@ a reference example for a small platform: an application node, a postgresql
 node, and a monitoring node collecting metrics and logs from both, over a
 hardened baseline. targets a debian or ubuntu fleet using apt and systemd.
 
+<img width="1509" height="851" alt="dashboard overview kontrolplane/konfig" src="https://github.com/user-attachments/assets/7b6a6945-563d-42f6-83c3-192cbfce86b7" />
+
 ## deploy
 
 point an organisation at this repository, trigger a sync (or wait for the
